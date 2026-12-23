@@ -60,8 +60,9 @@ function serve() {
     for (const a of answers) { await opt(a); await btn('ตรวจคำตอบ').click(); await page.waitForTimeout(120); }
   }
   async function stackPractice() {
-    await go('#/learn/ds-stack'); await page.waitForSelector('.stack');
-    for (const n of [1, 3]) await page.locator('[data-action="v14-push"][data-n="' + n + '"]').click();
+    // V1.6: the lesson screen became the dual scenario stage; the push buttons carry data-op/data-v
+    await go('#/learn/ds-stack'); await page.waitForSelector('.stage16');
+    for (const n of [1, 3]) await page.locator('[data-action="v16-act"][data-op="push"][data-v="' + n + '"]').click();
     await btn('ตรวจคำตอบ').click();
   }
   async function passStack() { await answerTest('ds-stack', ['4', 'B']); await page.waitForFunction(() => location.hash === '#/pass/ds-stack'); }
@@ -103,10 +104,10 @@ function serve() {
     assert(await link('เรียนต่อเรื่อง Queue').count() === 1 && await link('ทบทวน Stack').count() === 1 && await link('ดูเส้นทางเรียน').count() === 1, 'buttons');
     assert((await page.locator('.level-change').innerText()).includes('L2'), 'level change shown');
     await shot('A02_stack_pass');
-    await link('เรียนต่อเรื่อง Queue').click(); await page.waitForSelector('.queue');
+    await link('เรียนต่อเรื่อง Queue').click(); await page.waitForSelector('.stage16.k-queue');
     assert(await hash() === '#/learn/ds-queue', 'opened Queue');
     await shot('A02_queue_lesson');
-    await go('#/learn/ds-stack'); await page.waitForSelector('.stack'); // review Stack
+    await go('#/learn/ds-stack'); await page.waitForSelector('.stage16.k-stack'); // review Stack
     await go('#/home'); await page.waitForSelector('#heroTitle');
     assert((await page.locator('#heroTitle').innerText()).includes('Queue'), 'home recommends Queue');
     await page.reload(); await page.waitForSelector('#heroTitle');
@@ -256,8 +257,11 @@ function serve() {
     await go('#/pg/t1-u1-c1'); await page.waitForSelector('#pgEditor'); await code(await solve('t1-u1-c1')); await run(); await run();
     s = await saved(); assert(s.path14.playground['t1-u1-c1'].points === 100, 'points once');
     // save failure on a chapter pass
-    await page.goto(base + '?saveFail=1#/home'); await page.waitForSelector('#heroTitle');
-    await answerTest('ds-queue', ['A', 'C']);
+    // V1.6 saves test progress after each answer, so the failure is injected for the final answer only:
+    // the second pick (draft save) and the pass save both fail
+    await answerTest('ds-queue', ['A']);
+    await page.goto(base + '?saveFail=2#/test/ds-queue'); await page.waitForSelector('#tTitle');
+    await opt('C'); await btn('ตรวจคำตอบ').click(); await page.waitForTimeout(120);
     assert(await hash() === '#/test/ds-queue', 'stays on test page');
     const ban = await page.locator('[role="alert"]').innerText();
     assert(ban.includes('ยังไม่บันทึกผล') && ban.includes('ยังไม่ปลดล็อก'), 'unsaved banner');

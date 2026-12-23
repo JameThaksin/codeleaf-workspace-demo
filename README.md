@@ -1,4 +1,10 @@
-# CodeLeaf Workspace — Demo V1.4 (CL-WS-DEMO-1.4)
+# CodeLeaf Workspace — Demo V1.6 (CL-WS-DEMO-1.6)
+
+V1.6 เพิ่ม **Dual Scenario Learning** ให้ทุกบทในเส้นทางเรียน (Array, Stack, Queue, ตารางสมาชิก, SQL เบื้องต้น, แยกข้อมูลจากคำสั่ง):
+ปุ่ม “ชีวิตประจำวัน | งานจริง” ใต้ชื่อบท และปุ่ม “ไทย | EN” ที่แถบด้านบน มุมมอง “สถานการณ์ / แผนภาพ / โค้ด”
+สถานะการฝึกเก็บต่อโปรไฟล์ต่อบท (`js/ws16.js`) แยกจากการตั้งค่าการแสดงผล การสลับฉาก ภาษา หรือมุมมองจึงไม่เปลี่ยนคำตอบ
+ประวัติย้อนกลับ เวลา หรือผลตรวจ ข้อความทั้งระบบอยู่ในตารางเดียว (`js/i18n16.js`) บทเรียนเต็มของ V1 ยังเป็นภาษาไทยเท่านั้น
+
 
 หน้าแรกเป็นโปรไฟล์ทักษะตามต้นแบบ V1.3 (กราฟ 5 ด้าน, ประเมินพื้นฐาน 5 ข้อ) และ V1.4 เพิ่มเส้นทางเรียน:
 Data Structure (Array → Stack → Queue) และ Secure Coding (ตารางสมาชิก → SQL เบื้องต้น → แยกข้อมูลจากคำสั่ง → Playground Tier 1 / Unit 1)
@@ -8,6 +14,7 @@ Data Structure (Array → Stack → Queue) และ Secure Coding (ตารา
 ตัวเลือกสำหรับทดสอบ V1.4: `?saveFail=1` จำลองบันทึกไม่สำเร็จ 1 ครั้ง, `?checkerFail=1` จำลองตัวตรวจ Playground ขัดข้อง 1 ครั้ง
 
 ## ประวัติ
+- V1.6 (CL-WS-DEMO-1.6): สองสถานการณ์ต่อบท ภาษาไทย/อังกฤษ สถานะฝึกที่บันทึกต่อโปรไฟล์ (`js/ws16.js`, `js/i18n16.js`, `css/ws16.css`)
 - V1.4 (CL-WS-DEMO-1.4): เส้นทางเรียน การปลดล็อก การเรียนต่อ และทางเข้า Playground (`js/path14.js`)
 - V1.3 (CL-WS-DEMO-1.3): ปรับหน้าจอและปฏิสัมพันธ์ตาม `tests/fixtures/CodeLeaf_Workspace_UX_V1_3.html`
 - V1.0 (CL-WS-V1): Adaptive Learning Workspace MVP
@@ -35,7 +42,8 @@ Data Structure (Array → Stack → Queue) และ Secure Coding (ตารา
 
 | คำสั่ง | สิ่งที่ต้องมี | ทดสอบอะไร |
 |---|---|---|
-| `npm test` | Node.js 18+ | engine V1 (21) + Demo V1.3 (11) + Learning path V1.4 (14) |
+| `npm test` | Node.js 18+ | engine V1 (21) + Demo V1.3 (11) + Learning path V1.4 (14) + Dual scenario V1.6 (18) |
+| `node tests/e2e16.js test-results-16 [baseUrl]` | Playwright | T01–T09 ของ V1.6 (ใส่ baseUrl เพื่อทดสอบเว็บที่ deploy แล้ว) |
 | `node tests/e2e14.js test-results-14 [baseUrl]` | Playwright | A01–A10 + R14 (ใส่ baseUrl เพื่อทดสอบเว็บที่ deploy แล้ว) |
 | `node tests/e2e.js test-results` | `npm i -D playwright` และ `npx playwright install chromium` (หรือกำหนด `CHROME_PATH`) | T01–T10 + R01, ภาพหน้าจอ และภาพเทียบต้นแบบใน `test-results/compare` |
 

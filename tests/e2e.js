@@ -52,7 +52,9 @@ function serve() {
   page.on('pageerror', (e) => errors.push(e.message));
 
   const shot = async (name, p) => { p = p || page; await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true }); };
-  const btn = (name) => page.getByRole('button', { name, exact: true });
+  // V1.6 renamed the Stack practice buttons (Pop and the practice undo are now told apart); old labels map to the new ones
+  const ALIAS = { 'วาง 1': 'วางจาน 1', 'วาง 2': 'วางจาน 2', 'วาง 3': 'วางจาน 3', 'หยิบออก': 'หยิบใบบนสุด (Pop)', 'ย้อนหนึ่งขั้น': 'ย้อนการกระทำของฉัน', 'ลองใหม่': 'เริ่มใหม่' };
+  const btn = (name) => page.getByRole('button', { name: ALIAS[name] || name, exact: true });
   const click = (name) => btn(name).first().click();
   const hash = () => page.evaluate(() => location.hash);
   const demo = () => page.evaluate(() => { const id = localStorage.getItem('codeleaf.ws.v1:active'); return JSON.parse(localStorage.getItem('codeleaf.ws.v1:p:' + id)).demo13; });
@@ -64,8 +66,12 @@ function serve() {
     }));
   }
   const levelVector = async () => (await levels()).map((l) => (l.all === 0 ? null : l.on));
-  async function pile() { return page.$$eval('.v13 .plate', (ps) => ps.map((p) => Number(p.innerText.match(/\d+/)[0]))); }
-  async function pickOption(label) { await page.locator('.v13 .option', { hasText: label }).first().click(); }
+  async function pile() { return page.$$eval('.v13 .plate16', (ps) => ps.map((p) => Number(p.innerText.match(/\d+/)[0]))); }
+  async function pickOption(label) {
+    // V1.6 table lesson: "add as a new row / column" buttons instead of a two-option question
+    if ((label === 'คอลัมน์' || label === 'แถว') && /#\/learn\/sec/.test(await page.evaluate(() => location.hash))) { await page.locator('.v13 .option16', { hasText: label + 'ใหม่' }).first().click(); return; }
+    await page.locator('.v13 .option', { hasText: label }).first().click();
+  }
   async function waitQuiz(n) { await page.waitForFunction((k) => location.hash === '#/quiz/' + k && document.querySelector('.v13 .row small') && document.querySelector('.v13 .row small').innerText.includes('ข้อ ' + (k + 1)), n); }
   async function noOverflow() { return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1); }
   async function overlaps() {
@@ -197,27 +203,27 @@ function serve() {
     await click('วาง 1'); await click('วาง 2');
     assert(await btn('วาง 1').isDisabled() && await btn('วาง 2').isDisabled(), 'placed plates disabled');
     await click('ตรวจคำตอบ');
-    assert((await page.locator('.feedback.wrong').innerText()) === 'ยังไม่ถูก ลองใหม่ได้เลย', 'short feedback');
+    assert((await page.locator('.feedback.wrong').innerText()).startsWith('ยังไม่ถูก ลองใหม่ได้เลย'), 'short feedback');
     await shot('T04_stack_wrong_1440');
     await click('ดูคำอธิบาย');
     assert(await page.locator('#guide').isVisible(), 'guide open');
-    assert((await page.locator('.feedback.wrong').innerText()).includes('[1, 2]'), 'reason shown with explanation');
-    assert((await page.locator('.live').innerText()).includes('Push · วางจาน 2 แล้ว ตอนนี้จาน 2 อยู่บนสุด'), 'live push text');
+    assert((await page.locator('.feedback.wrong').innerText()).includes('[จาน 1, จาน 2]'), 'reason shown with explanation');
+    assert((await page.locator('.live').innerText()).includes('Push · จาน 2 ถูกวางบนสุด'), 'live push text');
     assert(JSON.stringify(await pile()) === '[1,2]', 'pile kept after toggle');
     assert(await page.locator('#guideSwitch').evaluate((e) => e === document.activeElement), 'focus stays on toggle');
     await shot('T04_stack_guide_open_wrong_1440');
     await click('ซ่อนคำอธิบาย');
-    assert(await page.locator('#guide').isHidden() && (await page.locator('.feedback.wrong').innerText()) === 'ยังไม่ถูก ลองใหม่ได้เลย', 'result kept after hiding');
+    assert(await page.locator('#guide').isHidden() && (await page.locator('.feedback.wrong').innerText()).startsWith('ยังไม่ถูก ลองใหม่ได้เลย'), 'result kept after hiding');
     await click('ขอคำใบ้'); assert(await page.locator('.feedback.hint').count() === 1, 'hint');
     await click('ดูคำอธิบาย'); assert(await page.locator('.feedback.hint').count() === 1, 'hint kept after toggle'); await click('ซ่อนคำอธิบาย');
     await click('ซ่อนคำใบ้');
     await click('ย้อนหนึ่งขั้น');
     assert(JSON.stringify(await pile()) === '[1]', 'undo');
     await click('วาง 3'); await click('ตรวจคำตอบ');
-    assert((await page.locator('.v13 .feedback').first().innerText()) === 'ฝึกสำเร็จ', 'success');
+    assert((await page.locator('.fb16 .feedback').first().innerText()).startsWith('ถูกต้อง'), 'success');
     let d = await demo(); assert(d.practiced[0] === true && d.practiced.filter(Boolean).length === 1);
     await click('ดูคำอธิบาย');
-    assert((await page.locator('.v13 .feedback').first().innerText()).includes('จาน 3 อยู่บนสุด'));
+    assert((await page.locator('.fb16 .feedback').first().innerText()).includes('จาน 3 อยู่บนสุด'));
     await shot('T04_stack_pass_guide_open_1440');
     await click('ซ่อนคำอธิบาย');
     await click('ลองใหม่'); assert(JSON.stringify(await pile()) === '[]', 'restart clears pile');
@@ -237,9 +243,9 @@ function serve() {
     await click('หยิบออก'); assert(JSON.stringify(await pile()) === '[1,2]', 'after pop ' + JSON.stringify(await pile()));
     await click('ย้อนหนึ่งขั้น'); assert(JSON.stringify(await pile()) === '[1,2,3]', 'after undo');
     await click('ดูคำอธิบาย');
-    assert((await page.locator('.live').innerText()).includes('ย้อนหนึ่งขั้นแล้ว ตอนนี้จาน 3 อยู่บนสุด'), 'undo explained');
+    assert((await page.locator('.live').innerText()).includes('ย้อนการกระทำของคุณแล้ว (ไม่ใช่คำสั่ง Pop)'), 'undo explained');
     await click('หยิบออก'); await click('หยิบออก'); await click('หยิบออก');
-    assert((await page.locator('.live').innerText()).includes('ตอนนี้กองว่าง'), 'empty state text');
+    assert(await page.locator('.empty-pile', { hasText: 'กองว่าง' }).count() === 1, 'empty state text');
     assert(await btn('หยิบออก').isDisabled(), 'pop disabled on empty');
     for (let i = 0; i < 6; i++) await click('ย้อนหนึ่งขั้น');
     assert(JSON.stringify(await pile()) === '[]' && await btn('ย้อนหนึ่งขั้น').isDisabled(), 'undo back to empty start');
@@ -250,14 +256,14 @@ function serve() {
   await check('T06', 'ฐานข้อมูล: คอลัมน์ผิด ลองใหม่ แถวผ่าน; ตัวอย่างพับได้และจำค่าหลังรีโหลด', async () => {
     await page.goto(base + '#/learn/sec'); await page.waitForSelector('table');
     const rows = await page.$$eval('table tbody tr', (trs) => trs.map((t) => t.innerText.replace(/\s+/g, ' ').trim()));
-    assert(JSON.stringify(rows) === JSON.stringify(['001 มิน', '002 มิน']), 'table ' + rows);
-    assert(await page.locator('[data-action="v14-check"]').isDisabled(), 'check disabled until chosen');
+    assert(JSON.stringify(rows) === JSON.stringify(['001 มิน']), 'table ' + rows); // V1.6: the learner adds the second มิน
+    assert(await page.locator('[data-action="v16-check"]').isDisabled(), 'check disabled until chosen');
     await pickOption('คอลัมน์'); await click('ตรวจคำตอบ');
-    assert((await page.locator('.feedback.wrong').innerText()) === 'ยังไม่ถูก ลองใหม่ได้เลย');
+    assert((await page.locator('.feedback.wrong').innerText()).startsWith('ยังไม่ถูก ลองใหม่ได้เลย'));
     await shot('T06_table_wrong_1440');
-    await click('ลองใหม่'); assert(await page.locator('.v13 .option.chosen').count() === 0, 'retry clears choice');
+    await click('ลองใหม่'); assert(await page.locator('.v13 .option16[aria-pressed="true"]').count() === 0, 'retry clears choice');
     await pickOption('แถว'); await click('ตรวจคำตอบ');
-    assert((await page.locator('.v13 .feedback').first().innerText()) === 'ฝึกสำเร็จ');
+    assert((await page.locator('.fb16 .feedback').first().innerText()).startsWith('ถูกต้อง'));
     await click('ดูคำอธิบาย');
     assert((await page.locator('#guide').innerText()).includes('แถว (Row)') && (await page.locator('#guide').innerText()).includes('รหัสที่ไม่ซ้ำ'), 'row/column/unique id explained');
     const det = page.locator('#guide details');
@@ -268,7 +274,7 @@ function serve() {
     await page.reload(); await page.waitForSelector('#guideSwitch');
     assert(await page.locator('#guide').isVisible(), 'guide preference remembered after reload');
     assert(await page.locator('#guide details').evaluate((e) => e.open), 'example preference remembered after reload');
-    assert(await page.locator('.v13 .feedback').count() === 0, 'practice result is session-only (resets on reload)');
+    assert(await page.locator('.fb16 .feedback').count() === 1, 'V1.6: the practice result is saved per profile and survives reload');
     const d = await demo(); assert(d.practiced[1] === true, 'practised flag saved');
     await page.locator('#guide summary').click(); await click('ซ่อนคำอธิบาย');
     return 'ค่าการแสดงผลจำตามโปรไฟล์; ผลฝึกในหน้าเริ่มใหม่เมื่อรีโหลดตามต้นแบบ แต่สถานะ “ฝึกสำเร็จ” ถูกบันทึก';
@@ -279,15 +285,15 @@ function serve() {
     await page.goto(base + '#/test/sec'); await page.waitForSelector('.v13 .option');
     assert(await page.locator('#guideSwitch, [data-action="v14-hint"]').count() === 0, 'no hint or explanation in test');
     await pickOption('ตารางใหม่สำหรับแต่ละคน'); await click('ตรวจคำตอบ');
-    assert((await page.locator('.feedback.wrong').innerText()).includes('ยังไม่ผ่านข้อนี้'));
+    assert((await page.locator('.feedback.wrong').innerText()).includes('ยังไม่ผ่านข้อนี้'), 'test wrong text');
     assert(await btn('ลองข้อนี้อีกครั้ง').count() && await btn('เริ่มทดสอบใหม่').count() && await page.getByRole('link', { name: 'กลับไปเรียน' }).count(), 'three choices');
     await shot('T07_test_wrong_1440');
     await page.getByRole('link', { name: 'กลับไปเรียน' }).click(); await page.waitForSelector('table');
     await page.getByRole('link', { name: 'ทดสอบเพื่อผ่านบท' }).first().click(); await page.waitForSelector('.feedback.wrong');
     await click('เริ่มทดสอบใหม่');
-    assert((await page.locator('.v13 .row small').innerText()) === 'ข้อ 1 จาก 2');
+    { const qn = await page.locator('.v13 .row small').first().innerText(); assert(qn.startsWith('ข้อ 1 จาก 2'), 'restart q1: ' + qn); } // V1.6 adds the elapsed time after the question number
     await pickOption('คอลัมน์อีเมล'); await click('ตรวจคำตอบ');
-    await page.waitForFunction(() => document.querySelector('.v13 .row small').innerText === 'ข้อ 2 จาก 2');
+    await page.waitForFunction(() => document.querySelector('.v13 .row small').innerText.startsWith('ข้อ 2 จาก 2'));
     await pickOption('รหัสสมาชิกที่ไม่ซ้ำ'); await click('ตรวจคำตอบ');
     await page.waitForFunction(() => location.hash === '#/pass/sec-table');
     assert((await page.locator('.v13 h1').innerText()) === 'ผ่านบท รู้จักฐานข้อมูล' && (await page.locator('.level-change').innerText()).includes('L2'), 'pass page');
@@ -321,7 +327,7 @@ function serve() {
     await page.goto(base + '#/learn/ds'); await page.waitForSelector('#guideSwitch');
     assert(JSON.stringify(await pile()) === '[2]', 'DS pile kept while using the other course');
     await page.goto(base + '#/learn/sec'); await page.waitForSelector('table');
-    assert((await page.locator('.v13 .option.chosen').innerText()).includes('คอลัมน์'), 'SEC choice kept');
+    assert((await page.locator('.v13 .option16[aria-pressed="true"]').innerText()).includes('คอลัมน์'), 'SEC choice kept');
     // kept V1 features through the secondary menu
     await page.goto(base + '#/home');
     await page.locator('#avatarBtn').click();
@@ -446,7 +452,7 @@ function serve() {
     await page.locator('#guideSwitch').focus(); await page.keyboard.press('Space');
     assert(await page.locator('#guide').isVisible() && await page.evaluate(() => document.activeElement.id === 'guideSwitch'), 'space toggles and keeps focus');
     await page.keyboard.press('Enter'); assert(await page.locator('#guide').isHidden(), 'enter toggles back');
-    await page.locator('[data-action="v14-push"][data-n="1"]').focus(); await page.keyboard.press('Enter');
+    await page.locator('[data-action="v16-act"][data-op="push"][data-v="1"]').focus(); await page.keyboard.press('Enter');
     assert((await pile()).includes(1), 'enter places plate');
     await page.locator('#avatarBtn').focus(); await page.keyboard.press('Enter');
     assert(await page.locator('#moreMenu').isVisible(), 'menu opens with keyboard');

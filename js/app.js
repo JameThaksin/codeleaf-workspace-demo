@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  var C = window.CLContent, E = window.CLEngine, D = window.CLDemo13, P14 = window.CLPath14, P = window.CLPractice, T = window.CLTutor, S = window.CLStorage;
+  var C = window.CLContent, E = window.CLEngine, D = window.CLDemo13, P14 = window.CLPath14, W16 = window.CLWS16, P = window.CLPractice, T = window.CLTutor, S = window.CLStorage;
 
   var store = S.LocalStore();
   var params = new URLSearchParams(location.search);
@@ -42,6 +42,11 @@
       if (d !== state.demo13) { state.demo13 = d; store.save(state.profile.id, state); }
       var p14 = P14.ensure(state.path14, state.demo13, now());
       if (p14 !== state.path14) { state.path14 = p14; try { store.save(state.profile.id, state); } catch (e) { /* kept in memory; shown as unsaved on the next save */ } }
+      // V1.6 display settings and practice data live in their own field; older profiles get defaults, nothing else changes
+      var w = W16.ensure(state.ws16, state.demo13);
+      if (w !== state.ws16) { state.ws16 = w; try { store.save(state.profile.id, state); } catch (e) { /* kept in memory */ } }
+      // a practice draft that could not be saved stays on screen until a save succeeds
+      if (ui.wsUnsaved && ui.memWs && ui.memWs.id === state.profile.id) state.ws16 = ui.memWs.ws;
     }
   }
 
@@ -52,6 +57,8 @@
     var s = E.newState({ id: id, name: name }, now());
     s.demo13 = D.newDemo();
     s.path14 = P14.newPath();
+    s.ws16 = W16.newWs(false);
+    s.ws16.prefs.locale = loc(); // a profile made while the screen is in English starts in English
     store.save(id, s); store.setActiveProfile(id);
     return s;
   }
@@ -80,20 +87,31 @@
   }
 
   function renderHeader(parts) {
-    var sec = navSection(parts);
+    var sec = navSection(parts), l = loc();
+    document.documentElement.lang = l;
+    document.title = tr('app.title');
+    $('.skip-link').textContent = tr('nav.skip');
+    $('.site-nav').setAttribute('aria-label', tr('nav.main'));
+    $('.brand').setAttribute('aria-label', tr('nav.brand'));
+    ['nav.home', 'nav.path', 'nav.quiz'].forEach(function (k, i) { document.querySelectorAll('#mainNav a')[i].textContent = tr(k); });
+    var lg = $('#langSwitch');
+    lg.setAttribute('aria-label', tr('lang.group'));
+    lg.innerHTML = [['th', 'lang.th', 'lang.thFull'], ['en', 'lang.en', 'lang.enFull']].map(function (x) {
+      return '<button type="button" data-action="ws-locale" data-l="' + x[0] + '" lang="' + x[0] + '" aria-pressed="' + (l === x[0]) + '" title="' + esc(tr(x[2])) + '">' + esc(tr(x[1])) + '</button>';
+    }).join('');
     document.querySelectorAll('#mainNav a').forEach(function (a, i) {
       if (i === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     var av = $('#avatarBtn');
     av.textContent = state ? (state.profile.name.trim().charAt(0) || 'J').toUpperCase() : '?';
-    av.setAttribute('aria-label', 'เมนูเพิ่มเติม · โปรไฟล์ ' + (state ? state.profile.name : ''));
+    av.setAttribute('aria-label', tr('menu.more', { name: state ? state.profile.name : '' }));
     var menu = $('#moreMenu');
-    menu.innerHTML = '<p class="menu-who">โปรไฟล์จำลอง: <strong>' + esc(state ? state.profile.name : '-') + '</strong></p>' +
-      '<a href="#/path/' + (state ? curSid() : 'ds') + '">เส้นทางเรียน <small>บทเรียน การปลดล็อก และจุดเรียนต่อ</small></a>' +
-      '<a href="#/pg/' + (state ? pgMenuTarget() : 't1-u1-c1') + '">Playground <small>Tier 1 / Unit 1 · โหมดจำลอง</small></a><a href="#/summary">ผลรวมการเรียน</a>' +
-      '<a href="#/overview">บทเรียนเต็มจาก V1</a>' +
-      C.COURSES.map(function (c) { return '<a href="#/course/' + esc(c.id) + '">บทเรียนเต็ม: ' + esc(c.title) + ' <small>Tutor และ Playground</small></a>'; }).join('') +
-      '<a href="#/tasks">งาน</a><a href="#/notes">บันทึก</a><a href="#/progress">ความก้าวหน้าบทเรียนเต็ม</a><a href="#/welcome">สลับหรือเพิ่มโปรไฟล์</a>';
+    menu.innerHTML = '<p class="menu-who">' + esc(tr('menu.who')) + ' <strong>' + esc(state ? state.profile.name : '-') + '</strong></p>' +
+      '<a href="#/path/' + (state ? curSid() : 'ds') + '">' + esc(tr('menu.path')) + ' <small>' + esc(tr('menu.pathSub')) + '</small></a>' +
+      '<a href="#/pg/' + (state ? pgMenuTarget() : 't1-u1-c1') + '">' + esc(tr('menu.pg')) + ' <small>' + esc(tr('menu.pgSub')) + '</small></a><a href="#/summary">' + esc(tr('menu.summary')) + '</a>' +
+      '<a href="#/overview">' + esc(tr('menu.v1')) + '</a>' +
+      C.COURSES.map(function (c) { return '<a href="#/course/' + esc(c.id) + '">' + esc(tr('menu.v1course', { title: c.title })) + ' <small>' + esc(tr('menu.v1sub')) + '</small></a>'; }).join('') +
+      '<a href="#/tasks">' + esc(tr('menu.tasks')) + '</a><a href="#/notes">' + esc(tr('menu.notes')) + '</a><a href="#/progress">' + esc(tr('menu.progress')) + '</a><a href="#/welcome">' + esc(tr('menu.profiles')) + '</a>';
   }
 
   function setMenu(open) {
@@ -107,7 +125,7 @@
   function render() {
     loadActive();
     var route = (location.hash || '#/home').slice(1);
-    if (!state && !store.listProfiles().length) state = createProfile('ผู้เรียนทดลอง');
+    if (!state && !store.listProfiles().length) state = createProfile(tr('wel.defaultName'));
     if (!state && route !== '/welcome') { location.replace('#/welcome'); return; }
     // routes replaced by Demo V1.3 (the 6–10 question diagnostic and the old skill page)
     if (route === '/diagnostic') { replaceHash('#/quiz'); return; }
@@ -124,7 +142,7 @@
         case 'summary': html = widePage(v14Summary()); break;
         case 'pg': html = widePage(v14Playground(parts[1]), 'pg-page'); break;
         case 'quiz': html = v13Quiz(parts[1]); break;
-        case 'learn': html = focusPage(v14Learn(parts[1])); break;
+        case 'learn': html = lessonPage(v16Learn(parts[1])); break;
         case 'test': html = focusPage(v14Test(parts[1])); break;
         case 'pass': html = focusPage(v14Pass(parts[1])); break;
         case 'overview': html = viewHome(); break;
@@ -137,10 +155,12 @@
         default: html = v13Home();
       }
     } catch (err) {
-      html = '<div class="card"><h1>เปิดหน้านี้ไม่ได้</h1><p class="muted">' + esc(err.message) + '</p><a class="btn" href="#/home">กลับหน้าโปรไฟล์ทักษะ</a></div>';
+      html = '<div class="card"><h1>' + esc(tr('err.title')) + '</h1><p class="muted">' + esc(err.message) + '</p><a class="btn" href="#/home">' + esc(tr('err.back')) + '</a></div>';
     }
     if (html === null) return; // the view redirected
-    main.innerHTML = html + '<p class="demo-foot">CodeLeaf Workspace Demo V1.4 · ข้อมูลจำลองเก็บในเบราว์เซอร์นี้ แยกตามโปรไฟล์ ไม่ใช่ผลรับรองจริง</p>';
+    // the older V1 screens are Thai only; say so in English instead of mixing languages silently
+    if (loc() === 'en' && /^(overview|course|lesson|play|tasks|notes|progress)$/.test(parts[0] || '')) html = '<div class="feedback warn small legacy-note" lang="en">' + esc(tr('legacy.thOnly')) + '</div><div lang="th">' + html + '</div>';
+    main.innerHTML = html + '<p class="demo-foot">' + esc(tr('app.footer')) + '</p>';
     afterRender(parts);
   }
 
@@ -163,17 +183,17 @@
     var profiles = store.listProfiles();
     var list = profiles.length ? '<ul class="list">' + profiles.map(function (p) {
       var confirming = ui.confirm && ui.confirm.type === 'delprofile' && ui.confirm.id === p.id;
-      return '<li class="lesson-row"><span><strong>' + esc(p.name) + '</strong><br><span class="small muted">สร้างเมื่อ ' + esc(fmtDate(p.createdAt)) + '</span></span><span class="row">' +
-        (confirming ? '<span class="small">ลบข้อมูลทั้งหมดของโปรไฟล์นี้?</span><button class="btn danger small" data-action="delprofile-yes" data-id="' + esc(p.id) + '">ยืนยันลบ</button><button class="btn ghost small" data-action="cancel-confirm">ยกเลิก</button>'
-          : '<button class="btn small" data-action="useprofile" data-id="' + esc(p.id) + '">ใช้โปรไฟล์นี้</button><button class="btn ghost small" data-action="delprofile" data-id="' + esc(p.id) + '">ลบ</button>') +
+      return '<li class="lesson-row"><span><strong>' + esc(p.name) + '</strong><br><span class="small muted">' + esc(tr('wel.created', { at: fmtDateL(p.createdAt) })) + '</span></span><span class="row">' +
+        (confirming ? '<span class="small">' + esc(tr('wel.delAsk')) + '</span><button class="btn danger small" data-action="delprofile-yes" data-id="' + esc(p.id) + '">' + esc(tr('wel.delYes')) + '</button><button class="btn ghost small" data-action="cancel-confirm">' + esc(tr('cancel')) + '</button>'
+          : '<button class="btn small" data-action="useprofile" data-id="' + esc(p.id) + '">' + esc(tr('wel.use')) + '</button><button class="btn ghost small" data-action="delprofile" data-id="' + esc(p.id) + '">' + esc(tr('wel.del')) + '</button>') +
         '</span></li>';
-    }).join('') + '</ul>' : '<p class="empty">ยังไม่มีโปรไฟล์ในเบราว์เซอร์นี้</p>';
-    return '<div class="card narrow"><h1>เรียนตามพื้นฐานของตัวเอง</h1>' +
-      '<p>เริ่มจากคำถามสั้น ๆ ทีละข้อ แล้วระบบจะแนะนำบทเรียนที่เหมาะกับคุณ ตอบว่า “ยังไม่รู้” ได้เสมอ ไม่มีการหักคะแนน</p>' +
-      '<div class="feedback warn small"><strong>ต้นแบบสำหรับทดลอง (Local Demo):</strong> ข้อมูลเก็บเฉพาะในเบราว์เซอร์นี้ โปรดใช้ชื่อสมมติ ห้ามใส่ชื่อจริง อีเมล หรือซอร์สโค้ดจริง</div>' +
-      '<form id="newProfile" class="stack-sm"><label for="pname">ชื่อเล่นสมมติ</label><input type="text" id="pname" maxlength="40" required placeholder="เช่น ผู้เรียน A">' +
-      '<button class="btn" type="submit">สร้างโปรไฟล์และเริ่ม</button></form></div>' +
-      '<div class="card narrow"><h2>โปรไฟล์จำลองที่มีอยู่</h2>' + list + '</div>';
+    }).join('') + '</ul>' : '<p class="empty">' + esc(tr('wel.none')) + '</p>';
+    return '<div class="card narrow"><h1>' + esc(tr('wel.title')) + '</h1>' +
+      '<p>' + esc(tr('wel.body')) + '</p>' +
+      '<div class="feedback warn small">' + esc(tr('wel.warn')) + '</div>' +
+      '<form id="newProfile" class="stack-sm"><label for="pname">' + esc(tr('wel.name')) + '</label><input type="text" id="pname" maxlength="40" required placeholder="' + esc(tr('wel.placeholder')) + '">' +
+      '<button class="btn" type="submit">' + esc(tr('wel.create')) + '</button></form></div>' +
+      '<div class="card narrow"><h2>' + esc(tr('wel.existing')) + '</h2>' + list + '</div>';
   }
 
   /* ---------------- home ---------------- */
@@ -559,21 +579,39 @@
       '<div class="card"><h2>สรุปการฝึก</h2><p>ตอบแบบฝึกทั้งหมด ' + practice.length + ' ครั้ง · ถูก ' + practice.filter(function (a) { return a.correct; }).length + ' ครั้ง · ประเมินอิสระ ' + att.filter(function (a) { return a.kind === 'assess'; }).length + ' ข้อ</p><a href="#/profile">ดูโปรไฟล์ทักษะ</a></div>';
   }
 
-  /* ================= Demo V1.3: skill profile, assessment, practice, promotion test ================= */
+  /* ================= Demo V1.3 / V1.4 / V1.6: skill profile, learning path, dual scenario practice ================= */
   ui.v13 = {};
+  var I = window.CLI18N, W = window.CLWS16;
+  function loc() { return state && state.ws16 ? W.locale(state.ws16) : (ui.locale || 'th'); }
+  function tr(k, p) { return I.t(loc(), k, p); }
+  function ws() { return state.ws16; }
   function demo() { return state.demo13; }
   function commitDemo(d) { if (d === state.demo13) return; var s = JSON.parse(JSON.stringify(state)); s.demo13 = d; commit(s); }
-  function practice(ci) { ui.v13.practice = ui.v13.practice || [D.newPractice(), D.newPractice()]; return ui.v13.practice[ci]; }
-  function setPractice(ci, p) { practice(ci); ui.v13.practice[ci] = p; }
-  function testState(ci) { ui.v13.test = ui.v13.test || [D.newTest(), D.newTest()]; return ui.v13.test[ci]; }
-  function setTest(ci, t) { testState(ci); ui.v13.test[ci] = t; }
-  function courseIndex(id) { for (var i = 0; i < D.COURSES.length; i++) if (D.COURSES[i].id === id) return i; return -1; }
-  function levelLabel(v) { return v === null ? 'ยังไม่ประเมิน' : 'L' + v + ' · ' + D.LEVEL_NAMES[v]; }
+  function levelLabel(v) { return v === null ? tr('level.none') : tr('level.short', { n: v, name: tr('levelName.' + v) }); }
+  function skillName(i) { return tr('skill.' + i); }
   function b(label, action, cls, extra) { return '<button type="button" class="' + (cls || '') + '" data-action="' + action + '"' + (extra || '') + '>' + label + '</button>'; }
-  function backBtn() { return b('<span aria-hidden="true">←</span> ย้อนกลับ', 'v13-back', 'text back-btn'); }
+  function backBtn() { return b('<span aria-hidden="true">←</span> ' + esc(tr('back')), 'v13-back', 'text back-btn'); }
   function focusPage(inner) { return inner === null ? null : '<div class="focus v13">' + backBtn() + '<section class="panel">' + inner + '</section></div>'; }
   function widePage(inner, cls) { return inner === null ? null : '<div class="wide v13 ' + (cls || '') + '">' + backBtn() + '<section class="panel">' + inner + '</section></div>'; }
+  function lessonPage(inner) { return inner === null ? null : '<div class="wide v13 les16">' + backBtn() + '<section class="panel">' + inner + '</section></div>'; }
   function pgMenuTarget() { var n = P14.nextStep(state.path14, 'sec'); return n.type === 'challenge' ? n.id : 't1-u1-c1'; }
+  function fmtDateL(iso) { if (!iso) return '—'; try { return new Date(iso).toLocaleString(loc() === 'en' ? 'en-GB' : 'th-TH', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return iso; } }
+
+  // Saving is checked by reading the profile back. A failed save keeps everything on screen (in memory) and says so.
+  function trySave(s) {
+    if (ui.saveFail > 0) { ui.saveFail--; return false; }
+    try {
+      store.save(s.profile.id, s);
+      var back = store.load(s.profile.id);
+      return !!back && JSON.stringify(back.path14) === JSON.stringify(s.path14) && JSON.stringify(back.ws16) === JSON.stringify(s.ws16);
+    } catch (e) { return false; }
+  }
+  // practice data and display settings: kept in memory even when saving fails, so the learner never loses a draft
+  function commitWs(next) {
+    if (next === state.ws16) return true;
+    var s = JSON.parse(JSON.stringify(state)); s.ws16 = next; state = s;
+    var ok = trySave(s); ui.wsUnsaved = !ok; ui.memWs = ok ? null : { id: s.profile.id, ws: next }; return ok;
+  }
 
   var ART = '<svg class="art" viewBox="0 0 380 240" fill="none" aria-hidden="true" focusable="false"><defs><pattern id="g" width="80" height="40" patternUnits="userSpaceOnUse"><path d="M0 20L40 0L80 20L40 40Z" stroke="#a3ffd2" stroke-opacity=".16"/></pattern></defs><rect width="380" height="240" fill="url(#g)"/>' +
     [0, 1, 2].map(function (i) { return '<g transform="translate(0 ' + (-36 * i) + ')"><path d="M86 160L190 108L294 160V174L190 226L86 174Z" fill="' + ['#097c5b', '#10a677', '#80cd84'][i] + '" stroke="#b4ffcb"/><path d="M86 160L190 108L294 160L190 212Z" fill="' + ['#0b9267', '#38c591', '#b1f697'][i] + '" stroke="#cdffcb"/></g>'; }).join('') +
@@ -593,95 +631,69 @@
     var clamped = Math.max(0, Math.min(want, D.maxStep(dr)));
     if (clamped !== dr.step) { commitDemo(D.setStep(d, clamped)); d = demo(); dr = d.assessment.draft; }
     if (stepParam === undefined || String(clamped) !== stepParam) { replaceHash('#/quiz/' + clamped); return null; }
-    var step = dr.step, q = D.QUESTIONS[step], x = dr.answers[step];
-    var opts = [q[1], q[2], 'ยังไม่รู้'].map(function (a, i) {
+    var step = dr.step, x = dr.answers[step];
+    var opts = [tr('as.q' + step + '.a'), tr('as.q' + step + '.b'), tr('quiz.dontKnow')].map(function (a, i) {
       return '<button type="button" class="option' + (x === i ? ' chosen' : '') + '" aria-pressed="' + (x === i) + '" data-action="v13-quiz-pick" data-i="' + i + '">' + (x === i ? '<span aria-hidden="true">✓&nbsp; </span>' : '') + esc(a) + '</button>';
     }).join('');
-    var last = step === D.QUESTIONS.length - 1;
-    return focusPage('<div class="row"><b>ประเมินพื้นฐาน' + (d.assessment.current ? ' (รอบใหม่)' : '') + '</b><small>ข้อ ' + (step + 1) + ' จาก ' + D.QUESTIONS.length + '</small></div>' +
-      '<div class="track" role="progressbar" aria-label="ความคืบหน้าแบบประเมิน" aria-valuemin="1" aria-valuemax="5" aria-valuenow="' + (step + 1) + '"><div style="width:' + 100 * (step + 1) / D.QUESTIONS.length + '%"></div></div>' +
-      '<h1 id="qTitle">' + esc(q[0]) + '</h1><div role="group" aria-labelledby="qTitle">' + opts + '</div>' +
-      '<div class="actions">' + (step ? b('ข้อก่อนหน้า', 'v13-quiz-prev') : '') +
-      '<button type="button" class="solid" data-action="v13-quiz-next"' + (x === null || x === undefined ? ' disabled' : '') + '>' + (last ? 'ดูผลทักษะ' : 'ถัดไป') + '</button>' +
-      b(d.assessment.current ? 'ยกเลิกรอบนี้ ใช้ผลเดิม' : 'ยกเลิกรอบนี้', 'v13-quiz-cancel', 'text') + '</div>' +
-      '<p class="sub space">เลือกคำตอบแล้วจึงไปข้อถัดไปได้ ย้อนกลับมาแก้ได้จนกว่าจะส่งข้อสุดท้าย' + (d.assessment.current ? ' ผลครั้งก่อนยังอยู่จนกว่าจะส่งรอบนี้สำเร็จ' : '') + '</p>');
+    var last = step === D.QUESTIONS.length - 1, again = !!d.assessment.current;
+    return focusPage('<div class="row"><b>' + esc(tr('quiz.title') + (again ? tr('quiz.newRound') : '')) + '</b><small>' + esc(tr('quiz.qOf', { n: step + 1, total: D.QUESTIONS.length })) + '</small></div>' +
+      '<div class="track" role="progressbar" aria-label="' + esc(tr('quiz.progress')) + '" aria-valuemin="1" aria-valuemax="5" aria-valuenow="' + (step + 1) + '"><div style="width:' + 100 * (step + 1) / D.QUESTIONS.length + '%"></div></div>' +
+      '<h1 id="qTitle">' + esc(tr('as.q' + step)) + '</h1><div role="group" aria-labelledby="qTitle">' + opts + '</div>' +
+      '<div class="actions">' + (step ? b(esc(tr('quiz.prev')), 'v13-quiz-prev') : '') +
+      '<button type="button" class="solid" data-action="v13-quiz-next"' + (x === null || x === undefined ? ' disabled' : '') + '>' + esc(last ? tr('quiz.seeResult') : tr('quiz.next')) + '</button>' +
+      b(esc(again ? tr('quiz.cancelKeep') : tr('quiz.cancel')), 'v13-quiz-cancel', 'text') + '</div>' +
+      '<p class="sub space">' + esc(tr('quiz.note') + (again ? tr('quiz.noteKeep') : '')) + '</p>');
   }
 
-  /* ---------- practice lessons ---------- */
-  function guideToggle() {
-    var on = demo().prefs.guide;
-    return '<button type="button" id="guideSwitch" data-action="v13-guide" aria-expanded="' + on + '" aria-controls="guide"><span aria-hidden="true">' + (on ? '−' : '+') + '</span> ' + (on ? 'ซ่อนคำอธิบาย' : 'ดูคำอธิบาย') + '</button>';
-  }
-  function extraDetails(ci, summary, body) {
-    return '<details data-pref="extra" data-ci="' + ci + '"' + (demo().prefs.extra[ci] ? ' open' : '') + '><summary>' + summary + '</summary>' + body + '</details>';
-  }
-  function lessonGuide(ci) {
-    if (ci === 1) return '<div class="concept"><p>ฐานข้อมูลช่วยให้เราเก็บและค้นข้อมูลได้ ในตัวอย่างนี้ ร้านเก็บข้อมูลสมาชิกไว้ในตาราง</p><p><b>แถว (Row)</b> เก็บข้อมูลของสมาชิกหนึ่งคน</p><p><b>คอลัมน์ (Column)</b> เก็บข้อมูลชนิดเดียวกัน เช่น ชื่อ</p></div>' +
-      '<p>ทั้งสองคนชื่อมินเหมือนกัน เราจึงใช้รหัสที่ไม่ซ้ำกันเพื่อแยกสมาชิกแต่ละคน</p>' +
-      extraDetails(1, 'รู้จักคีย์หลักและดูที่มา', '<p>ร้านกำหนดให้รหัสสมาชิกเป็นคีย์หลัก (Primary Key) รหัสนี้ต้องไม่ซ้ำและต้องมีค่าทุกแถว</p><p><a target="_blank" rel="noopener noreferrer" href="https://www.postgresql.org/docs/current/tutorial-concepts.html">PostgreSQL §2.2 · ตาราง</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-PRIMARY-KEYS">Primary Key</a></p>');
-    return '<div class="concept"><p>จานที่วางล่าสุดอยู่บนสุด จึงหยิบออกก่อน หลักนี้เรียกว่า <b>เข้าทีหลัง ออกก่อน (LIFO)</b></p><p><b>Push</b> คือวางเพิ่มบนสุด ส่วน <b>Pop</b> คือหยิบใบบนสุดออก</p></div>' +
-      extraDetails(0, 'ดูตัวอย่างและที่มา', '<p>วางจานสีขาว แล้ววางจานสีฟ้าทับ เมื่อหยิบออกหนึ่งใบ จะได้จานสีฟ้า เหลือจานสีขาวในกอง</p><p><a href="https://xlinux.nist.gov/dads/HTML/stack.html" target="_blank" rel="noopener noreferrer">NIST · Stack</a></p>');
-  }
-  function explainMove(p) {
-    if (!demo().prefs.guide) return '';
-    var l = p.last, top = p.pile.length ? ' ตอนนี้จาน ' + p.pile[p.pile.length - 1] + ' อยู่บนสุด' : ' ตอนนี้กองว่าง', msg;
-    if (!l) msg = 'ลองวางจานหนึ่งใบ แล้วดูว่าเกิดอะไรขึ้น' + (p.pile.length ? '' : '');
-    else if (l.op === 'push') msg = 'Push · วางจาน ' + l.plate + ' แล้ว' + top;
-    else if (l.op === 'pop') msg = 'Pop · หยิบจาน ' + l.plate + ' ออกแล้ว' + top;
-    else msg = 'ย้อนหนึ่งขั้นแล้ว' + top;
-    return '<p class="live">' + esc(msg) + '</p>';
-  }
-  function practiceMessage(ci, r) {
-    var g = demo().prefs.guide;
-    if (r.ok) return !g ? 'ฝึกสำเร็จ' : ci ? 'ฝึกสำเร็จ เพิ่มหนึ่งแถวเพื่อเก็บสมาชิกใหม่ ส่วนคอลัมน์ยังเป็นรหัสและชื่อเหมือนเดิม' : 'ฝึกสำเร็จ จาน 3 อยู่บนสุด ถ้าหยิบอีกครั้ง จาน 3 จะออกก่อนจาน 1';
-    if (!g) return 'ยังไม่ถูก ลองใหม่ได้เลย';
-    if (ci) return r.choice === 0 ? 'ยังไม่ถูก คอลัมน์เก็บข้อมูลชนิดเดียวกันของทุกคน เช่น ชื่อ สมาชิกใหม่หนึ่งคนควรเป็นหนึ่งแถว' : 'ยังไม่ถูก ลองนึกถึงสมาชิกหนึ่งคน ข้อมูลของเขาควรอยู่ด้วยกันในแถวเดียว';
-    return 'ยังไม่ถูก ตอนนี้กองเป็น [' + (r.pile.join(', ') || 'ว่าง') + '] แต่โจทย์ต้องการ [1, 3] ลองดูว่าใบไหนอยู่บนสุด';
-  }
-  /* ================= Demo V1.4: learning path, unlock, continue point, Playground ================= */
+  /* ---------- learning path helpers ---------- */
   var SUBJ = ['ds', 'sec'];
   function path() { return state.path14; }
   function sidOf(ci) { return SUBJ[ci] || 'ds'; }
   function curSid() { return sidOf(demo().course); }
-  function v14() { ui.v13.v14 = ui.v13.v14 || { practice: {}, test: {}, code: {}, res: {}, hints: {} }; return ui.v13.v14; }
+  function v14() { ui.v13.v14 = ui.v13.v14 || { code: {}, res: {}, hints: {} }; return ui.v13.v14; }
   function chipOf(st) {
-    return { passed: ['ผ่านบทแล้ว', 'ok'], practiced: ['ฝึกสำเร็จ ยังไม่สอบ', 'mid'], open: ['พร้อมเรียน', ''], tried: ['กำลังทำ', 'mid'], locked: ['ล็อกอยู่', 'lock'] }[st] || [st, ''];
+    return { passed: ['chip.passed', 'ok'], practiced: ['chip.practiced', 'mid'], open: ['chip.open', ''], tried: ['chip.tried', 'mid'], locked: ['chip.locked', 'lock'] }[st] || ['chip.open', ''];
   }
-  function chip(st, text) { var c = chipOf(st); return '<span class="chip14 ' + c[1] + '">' + esc(text || c[0]) + '</span>'; }
-  function chTitle(id) { var c = P14.chapter(id); return c.short; }
+  function chip(st, text) { var c = chipOf(st); return '<span class="chip14 ' + c[1] + '">' + esc(text || tr(c[0])) + '</span>'; }
+  function chTitle(id) { return tr('ch.' + id + '.short'); }
+  function subjName(sid) { return P14.subject(sid).name; }
+  function pgTitle(c) { return tr('pgc.' + c.id + '.title'); }
   function nextLabel(n) {
-    if (n.type === 'chapter') return 'เรียนต่อเรื่อง ' + chTitle(n.id);
-    if (n.type === 'challenge') { var x = P14.challenge(n.id); return 'เข้าสู่ Playground: ข้อ ' + x.c.no + ' ' + x.c.title; }
-    return 'ดูผลรวม';
+    if (n.type === 'chapter') return tr('path.nextChapter', { name: chTitle(n.id) });
+    if (n.type === 'challenge') { var x = P14.challenge(n.id); return tr('path.nextChallenge', { no: x.c.no, title: pgTitle(x.c) }); }
+    return tr('hero.summary');
   }
   function nextHref(n) { return n.type === 'chapter' ? '#/learn/' + n.id : n.type === 'challenge' ? '#/pg/' + n.id : '#/summary'; }
-  function fmtMs(ms) { var s = Math.round((ms || 0) / 1000); return s < 60 ? s + ' วินาที' : Math.floor(s / 60) + ' นาที ' + (s % 60) + ' วินาที'; }
+  function fmtMs(ms) { var s = Math.round((ms || 0) / 1000); return s < 60 ? tr('time.s', { s: s }) : tr('time.ms', { m: Math.floor(s / 60), s: s % 60 }); }
+  function blockedText(r) {
+    var t = null, u = null;
+    P14.PLAYGROUND.tiers.forEach(function (tier) { if (tier.id === r.tier) { t = tier; (tier.units || []).forEach(function (x) { if (x.id === r.unit) u = x; }); } });
+    if (!t) return tr('pg.allDone');
+    if (!u) return tr('pg.blockedTier', { no: t.no, name: tr('tier.' + t.id), why: tr('pg.missingTier') });
+    return tr('pg.blockedUnit', { t: t.no, u: u.no, code: u.code, name: u.name, why: tr('pg.missingUnit') });
+  }
 
-  // Saving is checked by reading the profile back. A failed save keeps the result on screen and does not unlock anything.
   function savePath(nextPath, nextDemo) {
     var s = JSON.parse(JSON.stringify(state));
     s.path14 = nextPath; if (nextDemo) s.demo13 = nextDemo;
-    if (ui.saveFail > 0) { ui.saveFail--; return false; }
-    try {
-      store.save(s.profile.id, s);
-      var back = store.load(s.profile.id);
-      if (!back || JSON.stringify(back.path14) !== JSON.stringify(nextPath)) return false;
-    } catch (e) { return false; }
-    state = s; return true;
+    if (!trySave(s)) return false;
+    state = s; ui.wsUnsaved = false; ui.memWs = null; return true;
   }
   function saveBanner() {
-    var pend = v14().pending;
-    if (!pend) return '';
-    return '<div class="feedback wrong" role="alert"><b>ยังไม่บันทึกผล</b> ' + esc(pend.what) + ' ยังอยู่ในหน้านี้ และยังไม่ปลดล็อกขั้นถัดไป' +
-      '<div class="actions">' + b('ลองบันทึกอีกครั้ง', 'v14-retry-save', 'solid') + '</div></div>';
+    var pend = v14().pending, h = '';
+    if (pend) h += '<div class="feedback wrong" role="alert"><b>' + esc(tr('save.title')) + '</b> ' + esc(tr('save.body', { what: tr(pend.what[0], pend.what[1]) })) +
+      '<div class="actions">' + b(esc(tr('save.retry')), 'v14-retry-save', 'solid') + '</div></div>';
+    else if (ui.wsUnsaved) h += '<div class="feedback wrong" role="alert"><b>' + esc(tr('save.draftTitle')) + '</b> ' + esc(tr('save.draftBody')) +
+      '<div class="actions">' + b(esc(tr('save.retry')), 'v16-retry-save', 'solid') + '</div></div>';
+    return h;
   }
 
   function courseCards() {
     var d = demo(), p = path();
-    return '<div class="course-list" role="group" aria-label="เลือกวิชา">' + P14.SUBJECTS.map(function (sub, i) {
+    return '<div class="course-list" role="group" aria-label="' + esc(tr('home.subjects')) + '">' + P14.SUBJECTS.map(function (sub, i) {
       var sel = d.course === i, n = P14.counts(p, sub.id);
       return '<button type="button" class="course' + (sel ? ' selected' : '') + '" data-action="v14-subject" data-ci="' + i + '" aria-pressed="' + sel + '">' + icon(i) +
-        '<span>' + esc(sub.name) + '<small>ผ่านบทแล้ว ' + n.passed + ' / ' + n.total + '</small></span><span class="tick" aria-hidden="true">' + (sel ? '✓' : '') + '</span></button>';
+        '<span>' + esc(sub.name) + '<small>' + esc(tr('home.passedOf', { a: n.passed, b: n.total })) + '</small></span><span class="tick" aria-hidden="true">' + (sel ? '✓' : '') + '</span></button>';
     }).join('') + '</div>';
   }
 
@@ -691,97 +703,100 @@
       var c = P14.chapter(n.id), st = P14.chapterStatus(p, n.id).status;
       var none = P14.counts(p, sid).passed === 0 && st === 'open';
       var acts = st === 'practiced' ?
-        '<a class="btn-link solid" href="#/test/' + c.id + '">ทดสอบเพื่อผ่านบท</a><a class="btn-link outline" href="#/learn/' + c.id + '">ทบทวนบทเรียน</a>' :
-        '<a class="btn-link solid" href="#/learn/' + c.id + '">' + (none ? 'เริ่มเรียน ' : 'เรียนต่อ: ') + esc(c.short) + '</a><a class="btn-link outline" href="#/test/' + c.id + '">ทดสอบเพื่อผ่านบท</a>';
-      return { label: sub.name + ' · บทถัดไป', title: c.topic, text: c.teaser, actions: acts };
+        '<a class="btn-link solid" href="#/test/' + c.id + '">' + esc(tr('hero.test')) + '</a><a class="btn-link outline" href="#/learn/' + c.id + '">' + esc(tr('hero.review')) + '</a>' :
+        '<a class="btn-link solid" href="#/learn/' + c.id + '">' + esc(tr(none ? 'hero.start' : 'hero.continue', { name: chTitle(c.id) })) + '</a><a class="btn-link outline" href="#/test/' + c.id + '">' + esc(tr('hero.test')) + '</a>';
+      return { label: tr('hero.next', { subj: sub.name }), title: tr('ch.' + c.id + '.topic'), text: tr('ch.' + c.id + '.teaser'), actions: acts };
     }
     if (n.type === 'challenge') {
       var x = P14.challenge(n.id);
-      return { label: sub.name + ' · Playground Tier ' + x.tier.no + ' / Unit ' + x.unit.no, title: 'ข้อ ' + x.c.no + ' ' + x.c.title, text: x.c.mode + ' · ' + x.c.points + ' คะแนน',
-        actions: '<a class="btn-link solid" href="#/pg/' + x.c.id + '">เข้าสู่ Playground</a><a class="btn-link outline" href="#/path/' + sid + '">ดูเส้นทางเรียน</a>' };
+      return { label: tr('hero.pgLabel', { subj: sub.name, t: x.tier.no, u: x.unit.no }), title: tr('hero.pgTitle', { no: x.c.no, title: pgTitle(x.c) }), text: tr('hero.pgText', { mode: x.c.mode, pts: x.c.points }),
+        actions: '<a class="btn-link solid" href="#/pg/' + x.c.id + '">' + esc(tr('hero.enterPg')) + '</a><a class="btn-link outline" href="#/path/' + sid + '">' + esc(tr('home.viewPath')) + '</a>' };
     }
-    return { label: sub.name, title: 'จบเนื้อหาที่เปิดได้แล้ว', text: n.type === 'blocked' ? n.reason.text : 'ผ่านครบทุกบทของวิชานี้แล้ว ทบทวนบทใดก็ได้',
-      actions: '<a class="btn-link solid" href="#/summary">ดูผลรวม</a><a class="btn-link outline" href="#/path/' + sid + '">ดูเส้นทางเรียน</a>' };
+    return { label: sub.name, title: tr('hero.doneTitle'), text: n.type === 'blocked' ? blockedText(n.reason) : tr('hero.allPassed'),
+      actions: '<a class="btn-link solid" href="#/summary">' + esc(tr('hero.summary')) + '</a><a class="btn-link outline" href="#/path/' + sid + '">' + esc(tr('home.viewPath')) + '</a>' };
   }
 
   function v13Home() {
     var d = demo(), ci = d.course, sid = sidOf(ci), disp = D.display(d), p = path();
     var skill = ci ? 2 : 1, v = disp.levels[skill], hero = heroFor(sid), n = P14.counts(p, sid);
-    var rows = D.SKILLS.map(function (name, i) {
-      var lv = disp.levels[i];
+    var rows = D.SKILLS.map(function (x, i) {
+      var lv = disp.levels[i], name = skillName(i);
       return '<div class="line"><b>' + esc(name) + '</b><div class="bars" role="img" aria-label="' + esc(name + ' ' + levelLabel(lv)) + '">' +
-        (lv === null ? '' : [1, 2, 3, 4].map(function (x) { return '<i class="' + (x <= lv ? 'on' : '') + '"></i>'; }).join('')) +
+        (lv === null ? '' : [1, 2, 3, 4].map(function (k) { return '<i class="' + (k <= lv ? 'on' : '') + '"></i>'; }).join('')) +
         '</div><span class="level' + (lv === null ? ' muted' : '') + '">' + esc(levelLabel(lv)) + '</span></div>';
     }).join('');
-    var tag = disp.sample ? '<span class="tag sample">ข้อมูลตัวอย่าง</span>' : '<span class="tag">' + (disp.assessed ? 'ผลเบื้องต้น' : 'ผลจากการทดสอบ') + '</span>';
-    var note = disp.sample ? '<p class="note">กราฟนี้เป็นข้อมูลตัวอย่างเพื่อสาธิต กด “ประเมินใหม่” เพื่อดูระดับของคุณเอง</p>' :
-      (!disp.assessed ? '<p class="note">ยังไม่ได้ทำแบบประเมินพื้นฐาน ด้านที่ไม่มีผลจะแสดง “ยังไม่ประเมิน”</p>' : '');
-    var draftNote = d.assessment.draft ? '<p class="note">มีแบบประเมินรอบใหม่ที่ยังทำไม่เสร็จ <a href="#/quiz/' + d.assessment.draft.step + '">ทำต่อ</a> · ผลที่แสดงยังเป็นผลเดิม</p>' : '';
-    var mig = p.migration && p.migration.needsConfirm.length ? '<p class="note">พบผลระดับจาก V1.3 แต่ไม่มีบันทึกผลสอบที่ระบุบทได้ แนะนำให้ทดสอบยืนยันอีกครั้ง ประวัติเดิมยังอยู่</p>' : '';
-    var pgLine = sid === 'sec' ? (function () { var u = P14.unitCounts(p, 't1-u1'); return '<div class="row count-row"><span>Playground Tier 1 / Unit 1</span><span>ผ่าน ' + u.passed + ' / ' + u.total + ' ข้อ</span></div>'; })() : '';
-    return '<div class="v13">' + (navHist.length > 1 ? backBtn() : '') +
-      '<div class="row"><h1>โปรไฟล์ทักษะ</h1>' + b('ประเมินใหม่', 'v13-assess-new') + '</div>' +
-      '<section class="hero" aria-labelledby="heroTitle">' + ART + '<article><small>' + esc(hero.label) + ' &nbsp;/&nbsp; ' + esc(v === null ? 'ยังไม่ประเมิน' : 'Level ' + v + ' · ' + D.LEVEL_NAMES[v]) + (disp.sample ? ' (ตัวอย่าง)' : '') + '</small>' +
+    var tag = disp.sample ? '<span class="tag sample">' + esc(tr('tag.sample')) + '</span>' : '<span class="tag">' + esc(tr(disp.assessed ? 'tag.prelim' : 'tag.fromTest')) + '</span>';
+    var note = disp.sample ? '<p class="note">' + esc(tr('note.sample')) + '</p>' : (!disp.assessed ? '<p class="note">' + esc(tr('note.notAssessed')) + '</p>' : '');
+    var draftNote = d.assessment.draft ? '<p class="note">' + esc(tr('note.draft')) + ' <a href="#/quiz/' + d.assessment.draft.step + '">' + esc(tr('note.draftLink')) + '</a> · ' + esc(tr('note.draftTail')) + '</p>' : '';
+    var mig = p.migration && p.migration.needsConfirm.length ? '<p class="note">' + esc(tr('note.migrate')) + '</p>' : '';
+    var pgLine = sid === 'sec' ? (function () { var u = P14.unitCounts(p, 't1-u1'); return '<div class="row count-row"><span>Playground Tier 1 / Unit 1</span><span>' + esc(tr('home.pgCount', { a: u.passed, b: u.total })) + '</span></div>'; })() : '';
+    return '<div class="v13">' + (navHist.length > 1 ? backBtn() : '') + saveBanner() +
+      '<div class="row"><h1>' + esc(tr('home.title')) + '</h1>' + b(esc(tr('home.reassess')), 'v13-assess-new') + '</div>' +
+      '<section class="hero" aria-labelledby="heroTitle">' + ART + '<article><small>' + esc(hero.label) + ' &nbsp;/&nbsp; ' + esc(v === null ? tr('level.none') : tr('level.long', { n: v, name: tr('levelName.' + v) })) + (disp.sample ? ' ' + esc(tr('tag.sampleShort')) : '') + '</small>' +
       '<h2 id="heroTitle">' + esc(hero.title) + '</h2><p>' + esc(hero.text) + '</p><div class="actions">' + hero.actions + '</div></article></section>' +
-      '<div class="grid"><section class="panel" aria-labelledby="lvTitle"><div class="row"><h2 id="lvTitle">ระดับทักษะของคุณ</h2>' + tag + '</div>' +
-      '<p class="sub" style="margin:5px 0 18px">ระดับ 0–4 · ยิ่งแถบยาว ระดับยิ่งสูง</p>' + note + draftNote + mig + rows +
-      '<details' + (d.prefs.criteria ? ' open' : '') + ' data-pref="criteria"><summary>ดูเกณฑ์การประเมิน</summary><p>แบบทดสอบสั้นแนะนำจุดเริ่มต้นรายด้าน ตอบถูกเริ่มที่ L1 ตอบผิดเริ่มที่ L0 เลือก “ยังไม่รู้” จะยังไม่จัดระดับ สอบผ่านบท Stack ได้ L2 ด้านโครงสร้างข้อมูล และสอบผ่านบทตารางสมาชิกได้ L2 ด้านฐานข้อมูลและ SQL บทอื่นและ Playground ไม่เปลี่ยนระดับอัตโนมัติ ระดับ L3–L4 ยังไม่มีแบบวัดใน Demo</p></details></section>' +
-      '<section class="panel" aria-labelledby="pathTitle"><h2 id="pathTitle">เส้นทางการเรียน</h2><p class="sub space">เลือกวิชาเพื่อเปลี่ยนบทเรียนแนะนำ</p>' + courseCards() +
-      '<div style="margin-top:22px" class="row"><b>ผ่านบทแล้ว</b><b>' + n.passed + ' / ' + n.total + '</b></div><div class="track" role="progressbar" aria-label="บทที่ผ่านแล้ว" aria-valuemin="0" aria-valuemax="' + n.total + '" aria-valuenow="' + n.passed + '"><div style="width:' + Math.round(100 * n.passed / n.total) + '%"></div></div>' +
-      '<div class="row count-row"><span>ฝึกสำเร็จ</span><span>' + n.practiced + ' / ' + n.total + ' บท</span></div>' + pgLine +
-      '<a class="btn-link full" href="#/path/' + sid + '">ดูเส้นทางเรียน</a></section></div></div>';
+      '<div class="grid"><section class="panel" aria-labelledby="lvTitle"><div class="row"><h2 id="lvTitle">' + esc(tr('home.levelTitle')) + '</h2>' + tag + '</div>' +
+      '<p class="sub" style="margin:5px 0 18px">' + esc(tr('home.levelSub')) + '</p>' + note + draftNote + mig + rows +
+      '<details' + (d.prefs.criteria ? ' open' : '') + ' data-pref="criteria"><summary>' + esc(tr('home.criteria')) + '</summary><p>' + esc(tr('home.criteriaBody')) + '</p></details></section>' +
+      '<section class="panel" aria-labelledby="pathTitle"><h2 id="pathTitle">' + esc(tr('home.pathTitle')) + '</h2><p class="sub space">' + esc(tr('home.pathSub')) + '</p>' + courseCards() +
+      '<div style="margin-top:22px" class="row"><b>' + esc(tr('home.passed')) + '</b><b>' + n.passed + ' / ' + n.total + '</b></div><div class="track" role="progressbar" aria-label="' + esc(tr('home.passedBar')) + '" aria-valuemin="0" aria-valuemax="' + n.total + '" aria-valuenow="' + n.passed + '"><div style="width:' + Math.round(100 * n.passed / n.total) + '%"></div></div>' +
+      '<div class="row count-row"><span>' + esc(tr('home.practiced')) + '</span><span>' + esc(tr('home.practicedN', { a: n.practiced, b: n.total })) + '</span></div>' + pgLine +
+      '<a class="btn-link full" href="#/path/' + sid + '">' + esc(tr('home.viewPath')) + '</a></section></div></div>';
   }
 
   /* ---------- path page ---------- */
-  function lockText(missing) { return 'ต้องผ่านบททดสอบของ ' + missing.map(function (m) { return P14.chapter(m) ? P14.chapter(m).short : 'ข้อ ' + P14.challenge(m).c.no; }).join(', ') + ' ก่อน'; }
+  function lockText(missing) {
+    return tr('path.lock', { list: missing.map(function (m) { return P14.chapter(m) ? chTitle(m) : tr('path.lockChallenge', { no: P14.challenge(m).c.no }); }).join(', ') });
+  }
   function v14Path(sid) {
     sid = sid || curSid();
     var sub = P14.subject(sid);
-    if (!sub) throw new Error('ไม่พบวิชา');
+    if (!sub) throw new Error(tr('err.noSubject'));
     if (curSid() !== sid) commitDemo(Object.assign(JSON.parse(JSON.stringify(demo())), { course: SUBJ.indexOf(sid) }));
     var p = path(), n = P14.nextStep(p, sid), cnt = P14.counts(p, sid);
-    var h = '<div class="row"><h1>เส้นทางเรียน · ' + esc(sub.name) + '</h1></div>' + courseCards() +
-      '<div class="next-box"><small>ขั้นถัดไป</small><p><b>' + esc(n.type === 'chapter' ? P14.chapter(n.id).topic : n.type === 'challenge' ? 'Playground ข้อ ' + P14.challenge(n.id).c.no + ' ' + P14.challenge(n.id).c.title : (n.type === 'blocked' ? n.reason.text : 'ผ่านครบทุกบทแล้ว')) + '</b></p>' +
+    var nextText = n.type === 'chapter' ? tr('ch.' + n.id + '.topic') : n.type === 'challenge' ? tr('path.pgTopic', { no: P14.challenge(n.id).c.no, title: pgTitle(P14.challenge(n.id).c) }) : (n.type === 'blocked' ? blockedText(n.reason) : tr('path.allPassed'));
+    var h = saveBanner() + '<div class="row"><h1>' + esc(tr('path.title', { subj: sub.name })) + '</h1></div>' + courseCards() +
+      '<div class="next-box"><small>' + esc(tr('path.next')) + '</small><p><b>' + esc(nextText) + '</b></p>' +
       '<a class="btn-link solid" href="' + nextHref(n) + '">' + esc(nextLabel(n)) + '</a></div>' +
-      '<h2>บทเรียน <small>ผ่านแล้ว ' + cnt.passed + ' / ' + cnt.total + ' · ฝึกสำเร็จ ' + cnt.practiced + ' / ' + cnt.total + '</small></h2><ol class="path-list">' +
+      '<h2>' + esc(tr('path.lessons')) + ' <small>' + esc(tr('path.counts', { p: cnt.passed, t: cnt.total, pr: cnt.practiced })) + '</small></h2><ol class="path-list">' +
       sub.chapters.map(function (id, i) {
         var c = P14.chapter(id), st = P14.chapterStatus(p, id), isNext = n.type === 'chapter' && n.id === id;
-        var acts = st.status === 'locked' ? '<span class="sub">' + esc(lockText(st.missing)) + '</span> <a href="#/learn/' + st.missing[0] + '">ไปที่บท ' + esc(chTitle(st.missing[0])) + '</a>' :
-          '<a class="btn-link" href="#/learn/' + id + '">' + (st.status === 'passed' ? 'ทบทวน' : 'เรียน') + '</a><a class="btn-link" href="#/test/' + id + '">' + (st.status === 'passed' ? 'ทดสอบซ้ำ' : 'ทดสอบ') + '</a>';
-        return '<li class="path-item' + (isNext ? ' is-next' : '') + '"><div><b>' + (i + 1) + '. ' + esc(c.short) + '</b> <span class="sub">' + esc(c.topic) + (c.intro ? ' · บทนำ' : '') + '</span>' +
-          (isNext ? ' <span class="chip14 next">ขั้นถัดไป</span>' : '') + '</div><div class="row">' + chip(st.status, st.status === 'locked' ? 'ล็อกอยู่' : null) + '<div class="actions">' + acts + '</div></div>' +
-          (st.recommend && st.recommend.length ? '<p class="sub">แนะนำให้เรียน ' + esc(st.recommend.map(chTitle).join(', ')) + ' ก่อน แต่เข้าเรียนบทนี้ได้เลย</p>' : '') + '</li>';
+        var acts = st.status === 'locked' ? '<span class="sub">' + esc(lockText(st.missing)) + '</span> <a href="#/learn/' + st.missing[0] + '">' + esc(tr('path.goTo', { name: chTitle(st.missing[0]) })) + '</a>' :
+          '<a class="btn-link" href="#/learn/' + id + '">' + esc(tr(st.status === 'passed' ? 'path.review' : 'path.learn')) + '</a><a class="btn-link" href="#/test/' + id + '">' + esc(tr(st.status === 'passed' ? 'path.retest' : 'path.test')) + '</a>';
+        return '<li class="path-item' + (isNext ? ' is-next' : '') + '"><div><b>' + (i + 1) + '. ' + esc(chTitle(id)) + '</b> <span class="sub">' + esc(tr('ch.' + id + '.topic') + (c.intro ? tr('path.intro') : '')) + '</span>' +
+          (isNext ? ' <span class="chip14 next">' + esc(tr('chip.next')) + '</span>' : '') + '</div><div class="row">' + chip(st.status) + '<div class="actions">' + acts + '</div></div>' +
+          (st.recommend && st.recommend.length ? '<p class="sub">' + esc(tr('path.recommend', { list: st.recommend.map(chTitle).join(', ') })) + '</p>' : '') + '</li>';
       }).join('') + '</ol>';
     if (sub.playground) h += playgroundMap(p, n);
-    h += '<details class="reset14"' + (ui.confirm && ui.confirm.type === 'reset-subject' ? ' open' : '') + '><summary>ล้างความคืบหน้าวิชานี้</summary>' + (ui.confirm && ui.confirm.type === 'reset-subject' ?
-      '<div class="feedback wrong" role="alert">ยืนยันล้างผลฝึก ผลสอบผ่านบท' + (sub.playground ? ' และผล Playground ทุกข้อ' : '') + ' ของวิชา ' + esc(sub.name) + ' ระดับทักษะ แบบประเมิน และวิชาอื่นจะไม่ถูกเปลี่ยน สำเนาของผลเดิมถูกเก็บไว้ในประวัติ' +
-      '<div class="actions">' + b('ยืนยันล้าง ' + esc(sub.name), 'v14-reset-subject-yes', 'solid', ' data-sid="' + sid + '"') + b('ยกเลิก', 'cancel-confirm') + '</div></div>' :
-      '<p>ล้างเฉพาะวิชา ' + esc(sub.name) + ' และต้องยืนยันอีกครั้ง</p>' + b('ล้างความคืบหน้าวิชานี้', 'v14-reset-subject', '', ' data-sid="' + sid + '"')) + '</details>';
+    var conf = ui.confirm && ui.confirm.type === 'reset-subject';
+    h += '<details class="reset14"' + (conf ? ' open' : '') + '><summary>' + esc(tr('path.resetSum')) + '</summary>' + (conf ?
+      '<div class="feedback wrong" role="alert">' + esc(tr('path.resetConfirm', { pg: sub.playground ? tr('path.resetPg') : '', subj: sub.name })) +
+      '<div class="actions">' + b(esc(tr('path.resetYes', { subj: sub.name })), 'v14-reset-subject-yes', 'solid', ' data-sid="' + sid + '"') + b(esc(tr('cancel')), 'cancel-confirm') + '</div></div>' :
+      '<p>' + esc(tr('path.resetNote', { subj: sub.name })) + '</p>' + b(esc(tr('path.resetSum')), 'v14-reset-subject', '', ' data-sid="' + sid + '"')) + '</details>';
     return h;
   }
   function playgroundMap(p, n) {
     var pg = P14.PLAYGROUND;
-    return '<h2>Playground</h2><p class="sub">ที่มาของรายการ: ' + esc(pg.source) + '</p>' + pg.tiers.map(function (t) {
-      var head = '<h3>Tier ' + t.no + ' · ' + esc(t.name) + '</h3>';
-      if (!t.units) return '<section class="tier">' + head + '<p class="sub">' + esc(t.missing) + '</p></section>';
+    return '<h2>' + esc(tr('pg.mapTitle')) + '</h2><p class="sub">' + esc(tr('pg.source', { src: tr('pg.sourceText') })) + '</p>' + pg.tiers.map(function (t) {
+      var head = '<h3>' + esc(tr('pg.tier', { no: t.no, name: tr('tier.' + t.id) })) + '</h3>';
+      if (!t.units) return '<section class="tier">' + head + '<p class="sub">' + esc(tr('pg.missingTier')) + '</p></section>';
       return '<section class="tier">' + head + t.units.map(function (u) {
         var uc = P14.unitCounts(p, u.id);
         var body = u.challenges.length ? '<ol class="path-list">' + u.challenges.map(function (c) {
           var st = P14.challengeStatus(p, c.id), isNext = n.type === 'challenge' && n.id === c.id;
-          return '<li class="path-item' + (isNext ? ' is-next' : '') + '"><div><b>ข้อ ' + c.no + ' ' + esc(c.title) + '</b> <span class="sub">' + esc(c.mode) + ' · ' + c.points + ' คะแนน' + (c.original ? '' : ' · โจทย์จำลองของ Demo') + '</span>' + (isNext ? ' <span class="chip14 next">ขั้นถัดไป</span>' : '') + '</div>' +
-            '<div class="row">' + chip(st.status, st.status === 'passed' ? 'ผ่านด่านแล้ว' : st.status === 'locked' ? 'ล็อกอยู่: ต้องผ่านข้อ ' + P14.challenge(st.missing[0]).c.no + ' ก่อน' : null) +
-            (st.status === 'locked' ? '' : '<a class="btn-link" href="#/pg/' + c.id + '">' + (st.status === 'passed' ? 'ทบทวน' : 'เปิดโจทย์') + '</a>') + '</div></li>';
-        }).join('') + '</ol>' : '<p class="sub">' + esc(u.missing) + '</p>';
-        return '<div class="unit"><p><b>Unit ' + u.no + ' · ' + esc(u.code + ' ' + u.name) + '</b> ' + (u.challenges.length ? '<span class="sub">ผ่าน ' + uc.passed + ' / ' + uc.total + ' ข้อ</span>' : '') + '</p>' + body + '</div>';
+          return '<li class="path-item' + (isNext ? ' is-next' : '') + '"><div><b>' + esc(tr('pg.item', { no: c.no, title: pgTitle(c) })) + '</b> <span class="sub">' + esc(tr('pg.itemMeta', { mode: c.mode, pts: c.points }) + (c.original ? '' : tr('pg.demoOnly'))) + '</span>' + (isNext ? ' <span class="chip14 next">' + esc(tr('chip.next')) + '</span>' : '') + '</div>' +
+            '<div class="row">' + chip(st.status, st.status === 'passed' ? tr('chip.pgPassed') : st.status === 'locked' ? tr('pg.lockedNeed', { no: P14.challenge(st.missing[0]).c.no }) : null) +
+            (st.status === 'locked' ? '' : '<a class="btn-link" href="#/pg/' + c.id + '">' + esc(tr(st.status === 'passed' ? 'path.review' : 'pg.open')) + '</a>') + '</div></li>';
+        }).join('') + '</ol>' : '<p class="sub">' + esc(tr('pg.missingUnit')) + '</p>';
+        return '<div class="unit"><p><b>' + esc(tr('pg.unit', { no: u.no, code: u.code, name: u.name })) + '</b> ' + (u.challenges.length ? '<span class="sub">' + esc(tr('home.pgCount', { a: uc.passed, b: uc.total })) + '</span>' : '') + '</p>' + body + '</div>';
       }).join('') + '</section>';
-    }).join('') + '<p class="sub">' + esc(pg.counterNote) + '</p>';
+    }).join('') + '<p class="sub">' + esc(tr('pg.counterNote')) + '</p>';
   }
 
-  /* ---------- chapter lesson ---------- */
+  /* ---------- lesson: shared frame ---------- */
   function lockedPanel(id, kind) {
     var c = P14.chapter(id), st = P14.chapterStatus(path(), id), m = st.missing[0];
-    return '<span class="tag">' + esc(P14.subject(c.subject).name) + '</span><h1>บท ' + esc(c.short) + ' ยังล็อกอยู่</h1><p>' + esc(lockText(st.missing)) + ' ' + (kind === 'test' ? 'จึงจะทดสอบบทนี้ได้' : 'จึงจะเรียนบทนี้ได้') + '</p>' +
-      '<div class="actions"><a class="btn-link solid" href="#/learn/' + m + '">ไปเรียน ' + esc(chTitle(m)) + '</a><a class="btn-link" href="#/path/' + c.subject + '">ดูเส้นทางเรียน</a></div>';
+    return '<span class="tag">' + esc(subjName(c.subject)) + '</span><h1>' + esc(tr('les.lockedTitle', { name: chTitle(id) })) + '</h1><p>' + esc(lockText(st.missing)) + ' ' + esc(tr(kind === 'test' ? 'les.lockedTest' : 'les.lockedLearn')) + '</p>' +
+      '<div class="actions"><a class="btn-link solid" href="#/learn/' + m + '">' + esc(tr('les.goLearn', { name: chTitle(m) })) + '</a><a class="btn-link" href="#/path/' + c.subject + '">' + esc(tr('home.viewPath')) + '</a></div>';
   }
   function legacyRoute(kind, id) {
     var map = { ds: 'ds-stack', sec: 'sec-table' };
@@ -792,131 +807,380 @@
     var ci = SUBJ.indexOf(P14.chapter(id).subject);
     if (demo().course !== ci) commitDemo(Object.assign(JSON.parse(JSON.stringify(demo())), { course: ci }));
   }
-  function guideFor(c) {
-    if (c.legacy13 !== undefined) return lessonGuide(c.legacy13);
-    return '<div class="concept">' + c.guide.map(function (g) { return '<p>' + g + '</p>'; }).join('') + '</div>';
+  function seg(group, items, cur, action, attr, locked, describedBy) {
+    return '<div class="seg" role="group" aria-label="' + esc(group) + '"' + (describedBy ? ' aria-describedby="' + describedBy + '"' : '') + '>' + items.map(function (it) {
+      var on = it[0] === cur;
+      return '<button type="button" data-action="' + action + '" data-' + attr + '="' + it[0] + '" aria-pressed="' + on + '"' + (locked ? ' disabled' : '') + '>' + esc(it[1]) + '</button>';
+    }).join('') + '</div>';
   }
-  function prac(id) {
-    var c = P14.chapter(id), m = v14().practice;
-    if (!m[id]) m[id] = c.kind === 'stack' || c.kind === 'table' ? D.newPractice() : c.kind === 'queue' ? P14.newQueue() : { choice: null, result: null, hint: false };
-    return m[id];
+  function scenarioSeg(id, locked) {
+    return seg(tr('les.scenarioGroup'), [['everyday', tr('scen.everyday')], ['work', tr('scen.work')]], W.scenarioOf(ws(), id), 'v16-scen', 'sc', locked, locked ? 'scenLock' : '');
   }
-  function setPrac(id, p) { v14().practice[id] = p; }
-  function optionList(opts, chosen, action, code) {
-    return opts.map(function (a, i) {
-      return '<button type="button" class="option' + (code ? ' code-opt' : '') + (chosen === i ? ' chosen' : '') + '" aria-pressed="' + (chosen === i) + '" data-action="' + action + '" data-i="' + i + '">' + (chosen === i ? '<span aria-hidden="true">✓&nbsp; </span>' : '') + (code ? '<code>' + esc(a) + '</code>' : esc(a)) + '</button>';
+  function dots(c) {
+    var sub = P14.subject(c.subject), p = path();
+    return '<ol class="dots" aria-label="' + esc(tr('les.steps')) + '">' + sub.chapters.map(function (x, i) {
+      var cls = x === c.id ? 'cur' : p.chapters[x].passed ? 'done' : '';
+      return '<li class="' + cls + '"' + (x === c.id ? ' aria-current="step"' : '') + '><span class="sr-only">' + esc(chTitle(x)) + ' </span>' + (i + 1) + '</li>';
+    }).join('') + '</ol>';
+  }
+  function prac(id) { return W.practiceOf(ws(), id, now()); }
+  function setPrac(id, p) { return commitWs(W.withPractice(ws(), id, p)); }
+  // what the learner sees for an item id in the current scenario and language
+  function itemName(id, sc, it) {
+    switch (id) {
+      case 'ds-array': return tr('x.ds-array.' + sc + '.item.' + it);
+      case 'ds-stack': return tr('x.ds-stack.' + sc + '.item.' + it);
+      case 'ds-queue': return sc === 'work' ? W.lesson(id).codes[it] + ' ' + tr('x.ds-queue.work.name.' + it) : tr('x.ds-queue.everyday.name.' + it);
+    }
+    return String(it);
+  }
+  function shortName(id, sc, it) { return id === 'ds-queue' && sc === 'work' ? W.lesson(id).codes[it] : itemName(id, sc, it); }
+
+  /* ---------- scene artwork (inline SVG; characters drawn apart from the scene) ---------- */
+  var SHIRT = { A: ['#0d5a3f', '#d9cbb1', '#2b2b2b'], B: ['#c9962e', '#f1ead9', '#7a4a1f'], C: ['#3f5f86', '#2c4163', '#1f1f1f'] };
+  function personSvg(it) {
+    var c = SHIRT[it] || SHIRT.A;
+    return '<svg class="fig" viewBox="0 0 60 150" aria-hidden="true" focusable="false"><ellipse cx="30" cy="146" rx="18" ry="3" fill="#0b3d2c" opacity=".12"/>' +
+      '<rect x="20" y="92" width="9" height="50" rx="4" fill="' + c[1] + '"/><rect x="31" y="92" width="9" height="50" rx="4" fill="' + c[1] + '"/>' +
+      '<rect x="17" y="139" width="13" height="6" rx="3" fill="#f7f7f2"/><rect x="30" y="139" width="13" height="6" rx="3" fill="#f7f7f2"/>' +
+      '<path d="M16 50Q16 40 26 38H34Q44 40 44 50V96H16Z" fill="' + c[0] + '"/><rect x="11" y="48" width="8" height="38" rx="4" fill="' + c[0] + '"/><rect x="41" y="48" width="8" height="38" rx="4" fill="' + c[0] + '"/>' +
+      '<rect x="26" y="30" width="8" height="10" fill="#e2b48f"/><circle cx="30" cy="22" r="11" fill="#e8bd98"/><path d="M19 21Q19 9 31 9Q42 10 41 21Q37 14 28 15Q22 16 19 21Z" fill="' + c[2] + '"/></svg>';
+  }
+  var COUNTER_SVG = '<svg class="counter-art" viewBox="0 0 420 300" preserveAspectRatio="xMinYMax meet" aria-hidden="true" focusable="false">' +
+    '<rect width="420" height="300" fill="#eaf6ef"/><rect x="0" y="0" width="40" height="300" fill="#b98a5c"/>' + [6, 14, 22, 30].map(function (x) { return '<rect x="' + x + '" y="0" width="3" height="300" fill="#9c7046"/>'; }).join('') +
+    '<rect x="40" y="0" width="90" height="240" fill="#0f4a35"/><path d="M68 92h34v14q0 14-17 14t-17-14z M102 96h6q6 0 6 6t-6 6h-6" fill="none" stroke="#f6e7b0" stroke-width="3"/><path d="M78 80q-4-6 0-12 M88 80q-4-6 0-12" stroke="#f6e7b0" stroke-width="2.5" fill="none"/>' +
+    '<rect x="130" y="20" width="270" height="200" fill="#d9b88f"/><rect x="138" y="70" width="254" height="6" fill="#a87b4e"/><rect x="138" y="130" width="254" height="6" fill="#a87b4e"/>' +
+    [150, 170, 190, 300, 320].map(function (x) { return '<rect x="' + x + '" y="50" width="14" height="20" rx="3" fill="#fbfaf5"/>'; }).join('') +
+    [240, 262, 284].map(function (x) { return '<rect x="' + x + '" y="104" width="16" height="26" rx="3" fill="#6b3f22" opacity=".85"/>'; }).join('') +
+    '<path d="M360 40q20 10 10 40q-10-12-24-8q10-14 14-32z" fill="#3d9a5c"/><path d="M330 30q30 2 34 30q-14-8-30-4q6-12-4-26z" fill="#2f7f4a"/>' +
+    '<rect x="150" y="160" width="70" height="44" rx="4" fill="#c9ccd0"/><rect x="156" y="166" width="58" height="10" fill="#8d9196"/><rect x="232" y="150" width="14" height="54" rx="3" fill="#3a3a3a"/>' +
+    '<rect x="270" y="170" width="38" height="28" rx="3" fill="#2b2b2b"/><rect x="320" y="168" width="62" height="34" rx="6" fill="#f3efe6" stroke="#cfc7b6"/><circle cx="336" cy="190" r="6" fill="#d59a4a"/><circle cx="352" cy="190" r="6" fill="#d59a4a"/><circle cx="368" cy="190" r="6" fill="#d59a4a"/>' +
+    '<rect x="40" y="204" width="370" height="12" rx="4" fill="#efe6d4"/><rect x="48" y="216" width="354" height="74" fill="#0f5a3f"/>' +
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(function (i) { return '<line x1="' + (48 + i * 25.3) + '" y1="216" x2="' + (48 + i * 25.3) + '" y2="290" stroke="#d7c98f" stroke-opacity=".45"/>'; }).join('') +
+    '<line x1="48" y1="240" x2="402" y2="240" stroke="#d7c98f" stroke-opacity=".45"/><line x1="48" y1="265" x2="402" y2="265" stroke="#d7c98f" stroke-opacity=".45"/>' +
+    '<rect x="48" y="286" width="354" height="5" fill="#f2c46d" opacity=".8"/>' +
+    '<path d="M14 230q-14-30 8-52q10 18 4 30q16-22 34-14q-16 10-20 30z" fill="#2f8f4e"/><rect x="10" y="236" width="40" height="54" rx="8" fill="#f1ede4"/></svg>';
+
+  /* ---------- per-lesson renderers ---------- */
+  function sceneQueue(id, sc, p) {
+    var d = p.data, L = W.lesson(id), k = 'x.ds-queue.' + sc + '.';
+    if (sc === 'work') {
+      var card = function (it, state2, pos) {
+        return '<li class="job ' + state2 + '"><span class="code">' + L.codes[it] + '</span><span class="jn">' + esc(tr('x.ds-queue.work.name.' + it)) + '</span>' +
+          '<span class="pill">' + esc(tr(state2 === 'run' ? 'x.ds-queue.work.statusRun' : state2 === 'done' ? 'x.ds-queue.work.statusDone' : 'x.ds-queue.work.statusWait')) + '</span>' + (pos ? '<span class="pos">' + esc(pos) + '</span>' : '') + '</li>';
+      };
+      return '<div class="monitor"><div class="mon-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><b>' + esc(tr(k + 'monitor')) + '</b></div><div class="mon-grid">' +
+        '<section><h3>' + esc(tr(k + 'waiting', { n: d.waiting.length })) + '</h3><ol class="jobs" aria-label="' + esc(tr(k + 'lane')) + '">' +
+        (d.waiting.length ? d.waiting.map(function (it, i) { return card(it, 'wait', i === 0 && i === d.waiting.length - 1 ? tr('x.ds-queue.head') + ' · ' + tr('x.ds-queue.tail') : i === 0 ? tr('x.ds-queue.head') : i === d.waiting.length - 1 ? tr('x.ds-queue.tail') : ''); }).join('') : '<li class="empty">' + esc(tr(k + 'empty')) + '</li>') + '</ol></section>' +
+        '<section class="worker' + (d.active !== null ? ' busy' : '') + '"><h3>' + esc(tr(k + 'counter')) + '</h3>' + (d.active !== null ? '<ul class="jobs">' + card(d.active, 'run') + '</ul><div class="bar" aria-hidden="true"><i></i></div>' : '<p class="idle">' + esc(tr(k + 'activeNone')) + '</p>') + '</section>' +
+        '<section><h3>' + esc(tr(k + 'completedList')) + ' · ' + esc(tr(k + 'done', { n: d.completed.length })) + '</h3><ul class="jobs">' + (d.completed.length ? d.completed.map(function (it) { return card(it, 'done'); }).join('') : '<li class="empty">' + esc(tr('x.ds-queue.none')) + '</li>') + '</ul></section>' +
+        '</div></div>';
+    }
+    var people = d.waiting.map(function (it, i) {
+      var pos = i === 0 && i === d.waiting.length - 1 ? tr('x.ds-queue.head') + ' · ' + tr('x.ds-queue.tail') : i === 0 ? tr('x.ds-queue.head') : i === d.waiting.length - 1 ? tr('x.ds-queue.tail') : '';
+      return '<li class="person16" data-id="' + it + '"><span class="bubble">' + esc(itemName(id, sc, it)) + '</span>' + personSvg(it) + '<span class="mark"></span><span class="pos">' + esc(pos) + '</span><span class="sr-only">' + esc(pos) + '</span></li>';
     }).join('');
+    var active = d.active !== null ? '<div class="person16 at-counter" data-id="' + d.active + '"><span class="bubble serve">' + esc(itemName(id, sc, d.active)) + '</span>' + personSvg(d.active) + '<span class="pos">' + esc(tr(k + 'active')) + '</span></div>' : '';
+    return '<div class="cafe">' + COUNTER_SVG + active + '<ol class="lane" aria-label="' + esc(tr(k + 'lane')) + '">' + (people || '<li class="empty-lane">' + esc(tr(k + 'empty')) + '</li>') + '</ol></div>';
   }
-  function queueExplain(q) {
-    if (!demo().prefs.guide) return '';
-    var l = q.last, line = q.line.length ? ' ตอนนี้ ' + q.line[0] + ' อยู่หน้าคิว' : ' ตอนนี้คิวว่าง', msg;
-    if (!l) msg = 'ลองให้ลูกค้าต่อคิวตามลำดับที่มาถึง';
-    else if (l.op === 'enqueue') msg = 'Enqueue · ' + l.who + ' ต่อท้ายคิวแล้ว' + line;
-    else if (l.op === 'dequeue') msg = 'Dequeue · เรียก ' + l.who + ' ไปรับบริการแล้ว' + line;
-    else msg = 'ย้อนหนึ่งขั้นแล้ว' + line;
-    return '<p class="live">' + esc(msg) + '</p>';
+  function diagramQueue(id, sc, p) {
+    var d = p.data;
+    var box = function (it) { return '<span class="dbox">' + esc(shortName(id, sc, it)) + '</span>'; };
+    return '<div class="diagram"><div class="drow"><span class="dlabel">' + esc(tr('x.ds-queue.head')) + ' →</span>' + (d.waiting.length ? d.waiting.map(box).join('') : '<span class="dbox empty">∅</span>') + '<span class="dlabel">← ' + esc(tr('x.ds-queue.tail')) + '</span></div>' +
+      '<div class="drow"><span class="dlabel">' + esc(tr('x.ds-queue.' + sc + '.active')) + '</span>' + (d.active !== null ? box(d.active) : '<span class="dbox empty">∅</span>') + '</div>' +
+      '<div class="drow"><span class="dlabel">' + esc(tr('x.ds-queue.' + sc + '.done', { n: d.completed.length })) + '</span>' + d.completed.map(box).join('') + '</div></div>';
   }
-  function practiceFeedback(c, p) {
-    if (!p.result) return '';
-    var g = demo().prefs.guide, msg;
-    if (c.kind === 'stack') msg = practiceMessage(0, p.result);
-    else if (c.kind === 'table') msg = practiceMessage(1, p.result);
-    else if (c.kind === 'queue') msg = p.result.ok ? (g ? 'ฝึกสำเร็จ ก มาถึงก่อนจึงได้รับบริการก่อน ตอนนี้ ข อยู่หน้าคิว' : 'ฝึกสำเร็จ') :
-      (g ? 'ยังไม่ถูก ตอนนี้คิวเป็น [' + (p.result.line.join(', ') || 'ว่าง') + '] และรับบริการแล้ว [' + (p.result.served.join(', ') || 'ยังไม่มี') + '] โจทย์ต้องการให้ ก ได้รับบริการ และเหลือ ข, ค ในคิว' : 'ยังไม่ถูก ลองใหม่ได้เลย');
-    else msg = p.result.ok ? (g ? c.practice.ok : 'ฝึกสำเร็จ') : (g ? c.practice.wrong : 'ยังไม่ถูก ลองใหม่ได้เลย');
-    return '<div class="feedback' + (p.result.ok ? '' : ' wrong') + '">' + esc(msg) + '</div>';
+  function controlsQueue(id, sc, p) {
+    var L = W.lesson(id), k = 'x.ds-queue.' + sc + '.', d = p.data;
+    var cs = W.can(p, 'serve'), cf = W.can(p, 'finish');
+    var arrivals = '<div class="arrivals"><span class="sub">' + esc(tr(k + 'arrivals')) + '</span>' + L.items.map(function (it) {
+      var off = !W.can(p, 'enqueue', it).ok;
+      return '<button type="button" class="chipbtn" data-action="v16-act" data-op="enqueue" data-v="' + it + '"' + (off ? ' disabled' : '') + '>' + esc(tr(k + 'enq', { x: shortName(id, sc, it) })) + '</button>';
+    }).join('') + '</div>';
+    var main = '<div class="actions primary-row"><button type="button" class="solid big" data-action="v16-act" data-op="serve"' + (cs.ok ? '' : ' disabled aria-describedby="whyServe"') + '>' + esc(tr(k + 'serve')) + '</button>' +
+      '<button type="button" data-action="v16-act" data-op="finish"' + (cf.ok ? '' : ' disabled aria-describedby="whyFinish"') + '>' + esc(tr(k + 'finish')) + '</button></div>' +
+      (!cs.ok ? '<p class="why" id="whyServe">' + esc(tr(cs.reason)) + '</p>' : '') + (!cf.ok && d.completed.length + (d.active !== null ? 1 : 0) > 0 ? '<p class="why" id="whyFinish">' + esc(tr(cf.reason)) + '</p>' : (!cf.ok ? '<span class="sr-only" id="whyFinish">' + esc(tr(cf.reason)) + '</span>' : ''));
+    return arrivals + main;
   }
-  function v14Learn(id) {
+  function statusQueue(id, sc, p) {
+    var d = p.data, k = 'x.ds-queue.' + sc + '.';
+    return '<div class="statusbar"><span>' + esc(tr(k + 'waiting', { n: d.waiting.length })) + '</span><span>' + esc(tr(k + 'active')) + ': <b>' + esc(d.active !== null ? itemName(id, sc, d.active) : '—') + '</b></span><span>' + esc(tr(k + 'done', { n: d.completed.length })) + '</span></div>';
+  }
+  function predictBox(id, sc, p) {
+    var L = W.lesson(id), first = p.data.completed.concat(p.data.active !== null ? [p.data.active] : [])[0];
+    var h = '<section class="predict" aria-labelledby="predT"><p class="pt" id="predT"><b>' + esc(tr('les.predictTitle')) + '</b></p><p id="predQ">' + esc(tr('x.ds-queue.' + sc + '.predictQ')) + '</p><div class="actions" role="group" aria-labelledby="predQ">' +
+      L.items.map(function (it) { var on = p.predict === it; return '<button type="button" class="chipbtn" data-action="v16-predict" data-v="' + it + '" aria-pressed="' + on + '">' + esc(shortName(id, sc, it)) + '</button>'; }).join('') + '</div>';
+    if (p.predict) h += '<p class="sub">' + esc(first ? tr(first === p.predict ? 'les.predictRight' : 'les.predictWrong', { x: shortName(id, sc, first) }) : tr('les.predictYours', { x: shortName(id, sc, p.predict) })) + ' · ' + esc(tr('les.predictNote')) + '</p>';
+    return h + '</section>';
+  }
+
+  var PRODUCT = {
+    p0: '<rect x="8" y="26" width="48" height="26" rx="4" fill="#f1e2c4"/><g fill="#fff7e8" stroke="#d8c49e"><ellipse cx="18" cy="26" rx="7" ry="9"/><ellipse cx="32" cy="26" rx="7" ry="9"/><ellipse cx="46" cy="26" rx="7" ry="9"/></g>',
+    p1: '<path d="M22 8h20v8l6 10v30H16V26l6-10z" fill="#f7fbff" stroke="#bcd3e6"/><rect x="16" y="32" width="32" height="14" fill="#3e8fd0"/>',
+    p2: '<path d="M10 30q0-16 22-16t22 16v24H10z" fill="#d79a52"/><path d="M18 22q4-4 8 0M30 20q4-4 8 0M42 22q4-4 8 0" stroke="#a96b2c" stroke-width="2" fill="none"/>',
+    p3: '<path d="M14 14h36l4 42H10z" fill="#efe9da" stroke="#cbbf9f"/><rect x="18" y="28" width="28" height="12" rx="2" fill="#2f8f5a"/>',
+    w: '<rect x="8" y="16" width="48" height="38" rx="3" fill="#c79a62"/><path d="M8 26h48" stroke="#a77a44"/><rect x="24" y="12" width="16" height="10" fill="#e8d3b0"/>'
+  };
+  function sceneArray(id, sc, p) {
+    var L = W.lesson(id), d = p.data;
+    var items = L.items.map(function (it, i) {
+      var on = d.pick === i;
+      return '<li class="slot' + (on ? ' picked' : '') + '"><svg viewBox="0 0 64 60" aria-hidden="true" focusable="false">' + (sc === 'work' ? PRODUCT.w : PRODUCT[it]) + '</svg>' +
+        (sc === 'work' ? '<span class="code">' + L.code.work.values[i] + '</span>' : '') + '<b>' + esc(itemName(id, sc, it)) + '</b>' + (on ? '<span class="handmark" aria-hidden="true">▲</span>' : '') + '</li>';
+    }).join('');
+    return '<div class="shelf ' + sc + '"><div class="ticket">' + esc(tr('x.ds-array.' + sc + '.note')) + '</div><ol class="slots16" aria-label="' + esc(tr('x.ds-array.' + sc + '.title')) + '">' + items + '</ol><div class="plank" aria-hidden="true"></div></div>';
+  }
+  function diagramArray(id, sc, p) {
+    var L = W.lesson(id), d = p.data, c = L.code[sc];
+    return '<div class="diagram"><div class="drow">' + L.items.map(function (it, i) {
+      return '<span class="dcell' + (d.pick === i ? ' on' : '') + '"><small>[' + i + ']</small><span>' + esc(itemName(id, sc, it)) + '</span></span>';
+    }).join('') + '</div><p class="sub">' + esc(c.name) + '[2] = ?</p></div>';
+  }
+  function controlsArray(id, sc, p) {
+    var L = W.lesson(id);
+    return '<div class="actions" role="group" aria-label="' + esc(tr('x.ds-array.' + sc + '.title')) + '">' + L.items.map(function (it, i) {
+      var on = p.data.pick === i;
+      return '<button type="button" class="option16" data-action="v16-act" data-op="pick" data-v="' + i + '" aria-pressed="' + on + '">' + (on ? '<span aria-hidden="true">✓ </span>' : '') + esc(itemName(id, sc, it)) + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function sceneStack(id, sc, p) {
+    var d = p.data, top = d.pile.length - 1;
+    if (sc === 'work') {
+      var has = function (n) { return d.pile.indexOf(n) >= 0; };
+      return '<div class="editor16"><div class="doc"><p class="doc-h">' + esc(tr('x.ds-stack.work.doc')) + '</p>' +
+        (has(1) ? '<p class="doc-title">Q3 Report</p>' : '<p class="doc-ghost">—</p>') +
+        (has(2) ? '<table class="doc-table" aria-hidden="true"><tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr></table>' : '') +
+        '<p class="doc-text">' + (has(3) ? 'Sales grew in every region.' : 'Sales grew in evrey region.') + '</p></div>' +
+        '<div class="hist"><h3>' + esc(tr('x.ds-stack.work.pile')) + '</h3><ol class="histlist">' + (d.pile.length ? d.pile.slice().reverse().map(function (n, i) {
+          return '<li class="' + (i === 0 ? 'top' : '') + '">' + esc(tr('x.ds-stack.work.item.' + n)) + (i === 0 ? ' <span class="pill">' + esc(tr('x.ds-stack.top')) + '</span>' : '') + '</li>';
+        }).join('') : '<li class="empty">' + esc(tr('x.ds-stack.work.empty')) + '</li>') + '</ol></div></div>';
+    }
+    return '<div class="plates"><div class="pile" role="list" aria-label="' + esc(tr('x.ds-stack.everyday.pile')) + '">' + (d.pile.length ? d.pile.map(function (n, k) {
+      return '<div role="listitem" class="plate16 c' + n + (k === top ? ' top' : '') + '"><span>' + esc(tr('x.ds-stack.everyday.item.' + n)) + '</span>' + (k === top ? '<span class="sr-only"> (' + esc(tr('x.ds-stack.top')) + ')</span>' : '') + '</div>';
+    }).join('') : '<p class="empty-pile">' + esc(tr('x.ds-stack.everyday.empty')) + '</p>') + '</div><div class="tabletop" aria-hidden="true"></div></div>';
+  }
+  function diagramStack(id, sc, p) {
+    var d = p.data;
+    return '<div class="diagram"><div class="dcol">' + (d.pile.length ? d.pile.slice().reverse().map(function (n, i) { return '<span class="dbox">' + esc(itemName(id, sc, n)) + (i === 0 ? ' <small>← top</small>' : '') + '</span>'; }).join('') : '<span class="dbox empty">∅</span>') + '</div></div>';
+  }
+  function controlsStack(id, sc, p) {
+    var L = W.lesson(id), cp = W.can(p, 'pop');
+    return '<div class="actions">' + L.items.map(function (n) { return '<button type="button" data-action="v16-act" data-op="push" data-v="' + n + '"' + (W.can(p, 'push', n).ok ? '' : ' disabled') + '>' + esc(tr('x.ds-stack.' + sc + '.push', { n: n })) + '</button>'; }).join('') +
+      '<button type="button" data-action="v16-act" data-op="pop"' + (cp.ok ? '' : ' disabled aria-describedby="whyPop"') + '>' + esc(tr('x.ds-stack.' + sc + '.pop')) + '</button></div>' + (cp.ok ? '' : '<span class="sr-only" id="whyPop">' + esc(tr(cp.reason)) + '</span>');
+  }
+
+  function sceneTable(id, sc, p) {
+    var L = W.lesson(id), d = p.data, k = 'x.sec-table.', ids = L.ids[sc], name = sc === 'work' ? 'Min' : tr(k + 'everyday.name');
+    var head = sc === 'work' ? L.cols.work : [tr(k + 'everyday.colId'), tr(k + 'everyday.colName')];
+    var cols = head.slice(), rows = [[ids[0], name]];
+    if (d.added === 'row') rows.push([ids[1], name]);
+    if (d.added === 'col') { cols.push(ids[1] + ' ' + name); rows[0].push(ids[1] + ' · ' + name); }
+    return '<div class="book16 ' + sc + '"><div class="book-head"><b>' + esc(tr(k + sc + '.book')) + '</b><span class="sub">' + esc(tr(k + 'rows', { n: rows.length, c: cols.length })) + '</span></div>' +
+      '<div class="table-wrap"><table><thead><tr>' + cols.map(function (c, i) { return '<th scope="col"' + (i >= 2 ? ' class="new"' : '') + '>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r, i) { return '<tr' + (i === 1 ? ' class="new"' : '') + '>' + r.map(function (x, j) { return '<td' + (j >= 2 ? ' class="new"' : '') + '>' + esc(x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
+      '<p class="newcard">' + esc(tr(k + sc + '.new')) + '</p></div>';
+  }
+  function diagramTable(id, sc, p) {
+    var d = p.data;
+    return '<div class="diagram"><div class="grid16 ' + (d.added || '') + '"><span class="g h"></span><span class="g h"></span>' + (d.added === 'col' ? '<span class="g h add"></span>' : '') +
+      '<span class="g"></span><span class="g"></span>' + (d.added === 'col' ? '<span class="g add"></span>' : '') + (d.added === 'row' ? '<span class="g add"></span><span class="g add"></span>' : '') + '</div>' +
+      '<p class="sub">' + esc(d.added === 'row' ? tr('x.sec-table.previewRow') : d.added === 'col' ? tr('x.sec-table.previewCol') : tr('x.sec-table.none')) + '</p></div>';
+  }
+  function controlsTable(id, sc, p) {
+    return '<div class="actions" role="group" aria-label="' + esc(tr('x.sec-table.' + sc + '.title')) + '">' + [['row', 'x.sec-table.optRow'], ['col', 'x.sec-table.optCol']].map(function (o) {
+      var on = p.data.added === o[0];
+      return '<button type="button" class="option16" data-action="v16-act" data-op="add" data-v="' + o[0] + '" aria-pressed="' + on + '">' + (on ? '<span aria-hidden="true">✓ </span>' : '') + esc(tr(o[1])) + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function sqlRows(sc) {
+    var q = W.lesson('sec-sql').sql[sc];
+    return q.rows.map(function (r) { return sc === 'everyday' ? [r[0], tr('x.sec-sql.everyday.' + r[1]), r[2]] : r.slice(); });
+  }
+  function sqlOptions(sc) { var r = sqlRows(sc)[2]; return [r[1], r[2], tr('x.sec-sql.' + sc + '.opt2')]; }
+  function sceneSql(id, sc, p) {
+    var q = W.lesson(id).sql[sc], rows = sqlRows(sc), d = p.data, checked = p.result;
+    var src = '<div class="srcT"><p class="cap">' + esc(tr('x.sec-sql.' + sc + '.tableName')) + '</p><div class="table-wrap"><table><thead><tr>' + q.cols.map(function (c) { return '<th scope="col">' + c + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr' + (checked && r[0] === '3' ? ' class="hit"' : '') + '>' + r.map(function (x) { return '<td>' + esc(x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></div>';
+    var query = '<div class="queryBox"><p class="cap">' + esc(tr('x.sec-sql.query')) + '</p><pre class="code14">' + esc(W.codeFor(id, sc, p)) + '</pre></div>';
+    var mine = d.pick === null ? '<p class="sub">' + esc(tr('x.sec-sql.none')) + '</p>' : '<p><b>' + esc(tr('x.sec-sql.expect')) + ':</b> ' + esc(sqlOptions(sc)[d.pick]) + '</p>';
+    var actual = checked ? '<p class="cap">' + esc(tr('x.sec-sql.actual')) + ' · ' + esc(tr('x.sec-sql.rowsN', { n: 1 })) + '</p><div class="table-wrap"><table><thead><tr><th scope="col">' + q.pick + '</th></tr></thead><tbody><tr><td>' + esc(rows[2][1]) + '</td></tr></tbody></table></div>' : '';
+    return '<div class="sql16 ' + sc + '">' + src + query + '<div class="resT"><p class="cap">' + esc(tr('x.sec-sql.result')) + '</p>' + mine + actual + '</div></div>';
+  }
+  function diagramSql(id, sc, p) {
+    var q = W.lesson(id).sql[sc];
+    return '<div class="diagram"><div class="drow flow16"><span class="dbox">' + q.table + ' (3)</span><i aria-hidden="true">→</i><span class="dbox">WHERE id = 3 (1)</span><i aria-hidden="true">→</i><span class="dbox">SELECT ' + q.pick + '</span><i aria-hidden="true">→</i><span class="dbox' + (p.result ? '' : ' empty') + '">' + (p.result ? esc(sqlRows(sc)[2][1]) : '?') + '</span></div></div>';
+  }
+  function controlsChoice(id, sc, p, opts, code) {
+    return '<div class="optlist" role="group" aria-label="' + esc(tr('x.' + id + '.' + sc + '.title')) + '">' + opts.map(function (a, i) {
+      var on = p.data.pick === i;
+      return '<button type="button" class="option' + (code ? ' code-opt' : '') + (on ? ' chosen' : '') + '" data-action="v16-act" data-op="pick" data-v="' + i + '" aria-pressed="' + on + '">' + (on ? '<span aria-hidden="true">✓&nbsp; </span>' : '') + (code ? '<code>' + esc(a) + '</code>' : esc(a)) + '</button>';
+    }).join('') + '</div>';
+  }
+  function sepOptions(sc) { return sc === 'work' ? W.lesson('sec-separate').code : [tr('x.sec-separate.everyday.opt0'), tr('x.sec-separate.everyday.opt1')]; }
+  function sceneSeparate(id, sc, p) {
+    var d = p.data, L = W.lesson(id);
+    var res = d.pick === null ? '<p class="sub">' + esc(tr('x.sec-separate.none')) + '</p>' :
+      '<div class="simres ' + (d.pick === 1 ? 'safe' : 'leak') + '"><span class="pill">' + esc(tr(d.pick === 1 ? 'x.sec-separate.safe' : 'x.sec-separate.leak')) + '</span> ' + esc(tr('x.sec-separate.' + sc + '.res' + d.pick)) + '</div>';
+    if (sc === 'work') {
+      return '<div class="sep16 work"><div class="req"><p class="cap">' + esc(tr('x.sec-separate.work.input')) + '</p><code class="inj">' + esc(L.input) + '</code></div>' +
+        '<pre class="code14">' + esc(W.codeFor(id, sc, p)) + '</pre><div class="mockdb"><p class="cap">' + esc(tr('x.sec-separate.sim')) + '</p>' + res + '</div></div>';
+    }
+    return '<div class="sep16 everyday"><div class="slip' + (d.pick === 0 ? ' free' : d.pick === 1 ? ' boxed' : '') + '"><p class="instr">' + esc(tr('x.sec-separate.everyday.instr')) + '</p>' +
+      '<p class="hand">' + (d.pick === 1 ? '<span class="box">' + esc(tr('x.sec-separate.everyday.input').replace(/^[^“]*/, '')) + '</span>' : esc(tr('x.sec-separate.everyday.input').replace(/^[^“]*/, ''))) + '</p></div>' +
+      '<p class="sub">' + esc(tr('x.sec-separate.everyday.input')) + '</p><div class="mockdb"><p class="cap">' + esc(tr('x.sec-separate.sim')) + '</p>' + res + '</div></div>';
+  }
+  function diagramSeparate(id, sc, p) {
+    var d = p.data;
+    return '<div class="diagram"><div class="drow flow16"><span class="dbox">command</span><i aria-hidden="true">' + (d.pick === 0 ? '+' : '|') + '</i><span class="dbox">' + esc(W.lesson(id).input) + '</span><i aria-hidden="true">→</i><span class="dbox' + (d.pick === null ? ' empty' : '') + '">' + (d.pick === null ? '?' : d.pick === 1 ? '0 rows' : '3 rows') + '</span></div>' +
+      '<p class="sub">' + (d.pick === null ? '' : esc(tr(d.pick === 1 ? 'x.sec-separate.safe' : 'x.sec-separate.leak'))) + '</p></div>';
+  }
+
+  var KIND = {
+    array: { scene: sceneArray, diagram: diagramArray, controls: controlsArray },
+    stack: { scene: sceneStack, diagram: diagramStack, controls: controlsStack },
+    queue: { scene: sceneQueue, diagram: diagramQueue, controls: controlsQueue, status: statusQueue },
+    table: { scene: sceneTable, diagram: diagramTable, controls: controlsTable },
+    sql: { scene: sceneSql, diagram: diagramSql, controls: function (id, sc, p) { return controlsChoice(id, sc, p, sqlOptions(sc), false); } },
+    separate: { scene: sceneSeparate, diagram: diagramSeparate, controls: function (id, sc, p) { return controlsChoice(id, sc, p, sepOptions(sc), sc === 'work'); } }
+  };
+
+  // feedback for the last action and for the result: same result object, scenario and language only change the words
+  function lastText(id, sc, p) {
+    var l = p.last, kind = W.lesson(id).kind;
+    if (kind === 'queue') {
+      if (!l) return tr('x.ds-queue.last.none');
+      if (l.op === 'undo') return tr('x.ds-queue.last.undo');
+      var op = l.op === 'enqueue' ? 'enq' : l.op;
+      return tr('x.ds-queue.last.' + op, { x: itemName(id, sc, l.v) });
+    }
+    if (kind === 'stack') {
+      if (!l) return tr('x.ds-stack.last.none');
+      if (l.op === 'undo') return tr('x.ds-stack.last.undo');
+      return tr('x.ds-stack.last.' + l.op, { x: itemName(id, sc, l.v) });
+    }
+    if (kind === 'array') return p.data.pick === null ? tr('x.ds-array.none') : tr('x.ds-array.picked', { i: p.data.pick, name: itemName(id, sc, W.lesson(id).items[p.data.pick]), n: p.data.pick + 1 });
+    return '';
+  }
+  function resultText(id, sc, p) {
+    var r = p.result, L = W.lesson(id);
+    if (!r) return null;
+    var g = ws().prefs.guide, msg;
+    switch (L.kind) {
+      case 'array': msg = r.ok ? tr('x.ds-array.ok') : tr(r.code === 'off1' ? 'x.ds-array.off1' : 'x.ds-array.other'); break;
+      case 'stack': msg = r.ok ? tr('x.ds-stack.ok', { a: itemName(id, sc, 1), b: itemName(id, sc, 3) }) :
+        tr('x.ds-stack.wrong', { pile: r.pile.map(function (n) { return itemName(id, sc, n); }).join(', ') || tr('x.ds-stack.emptyWord'), a: itemName(id, sc, 1), b: itemName(id, sc, 3) }); break;
+      case 'queue':
+        if (r.ok) msg = p.data.waiting.length ? tr('x.ds-queue.ok', { a: itemName(id, sc, r.first), b: itemName(id, sc, p.data.waiting[0]) }) : tr('x.ds-queue.okEmpty', { a: itemName(id, sc, r.first) });
+        else msg = r.code === 'order' ? tr('x.ds-queue.order', { order: r.entered.map(function (x) { return shortName(id, sc, x); }).join(', '), arrival: L.items.map(function (x) { return shortName(id, sc, x); }).join(', ') }) : tr('x.ds-queue.notAll');
+        break;
+      case 'table': msg = tr(r.ok ? 'x.sec-table.ok' : 'x.sec-table.wrong'); break;
+      case 'sql': { var q = L.sql[sc]; msg = r.ok ? tr('x.sec-sql.ok', { col: q.pick, val: sqlRows(sc)[2][1] }) : tr(r.code === 'col' ? 'x.sec-sql.wrongCol' : 'x.sec-sql.wrongAll', { col: q.pick }); break; }
+      case 'separate': msg = tr(r.ok ? 'x.sec-separate.ok' : 'x.sec-separate.wrong'); break;
+    }
+    if (!r.ok && !g && L.kind !== 'queue') msg = tr('les.wrongShort') + ' ' + msg;
+    var work = !r.ok && sc === 'work' ? tr('x.' + id + '.workWrong', { x: L.kind === 'stack' && r.pile.length ? itemName(id, sc, r.pile[r.pile.length - 1]) : '' }) : '';
+    return { ok: r.ok, msg: msg, work: work };
+  }
+  function mappingLegend(id) {
+    var L = W.lesson(id), items = L.kind === 'array' || L.kind === 'stack' || L.kind === 'queue' ? L.items : null;
+    if (!items) return '';
+    return '<details class="map16"><summary>' + esc(tr('les.mapTitle')) + '</summary><ul>' + items.map(function (it) {
+      return '<li>' + esc(tr('x.ds-queue.legend', { e: itemName(id, 'everyday', it), w: itemName(id, 'work', it) })) + '</li>';
+    }).join('') + '</ul></details>';
+  }
+  var SOURCES = {
+    'ds-stack': [0, '<a href="https://xlinux.nist.gov/dads/HTML/stack.html" target="_blank" rel="noopener noreferrer">NIST · Stack</a>'],
+    'sec-table': [1, '<a target="_blank" rel="noopener noreferrer" href="https://www.postgresql.org/docs/current/tutorial-concepts.html">PostgreSQL §2.2</a> · <a target="_blank" rel="noopener noreferrer" href="https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-PRIMARY-KEYS">Primary Key</a>']
+  };
+  function guidePanel(id) {
+    var src = SOURCES[id];
+    return '<div class="concept">' + [0, 1].map(function (i) { return '<p>' + tr('ch.' + id + '.g' + i) + '</p>'; }).join('') + '</div>' +
+      (src ? '<details data-pref="extra" data-ci="' + src[0] + '"' + (demo().prefs.extra && demo().prefs.extra[src[0]] ? ' open' : '') + '><summary>' + esc(tr('ch.' + id + '.more')) + '</summary><p>' + esc(tr('ch.' + id + '.example')) + '</p><p>' + src[1] + '</p></details>' : '');
+  }
+
+  function v16Learn(id) {
     if (legacyRoute('learn', id)) return null;
     var c = P14.chapter(id);
-    if (!c) throw new Error('ไม่พบบทเรียน');
+    if (!c || !W.lesson(id)) throw new Error(tr('err.noLesson'));
     selectSubjectOf(id);
     var st = P14.chapterStatus(path(), id);
     if (st.status === 'locked') return lockedPanel(id, 'learn');
-    var sub = P14.subject(c.subject), i = sub.chapters.indexOf(id), p = prac(id), g = demo().prefs.guide;
-    var h = '<div class="row"><span class="tag">' + esc(sub.name) + ' · บทที่ ' + (i + 1) + ' จาก ' + sub.chapters.length + '</span>' + chip(st.status) + '</div>' +
-      (st.recommend && st.recommend.length ? '<p class="note space">แนะนำให้เรียน <a href="#/learn/' + st.recommend[0] + '">' + esc(chTitle(st.recommend[0])) + '</a> ก่อน ถ้าคุ้นเคยแล้วเรียนบทนี้ต่อได้เลย</p>' : '') +
-      '<div class="row lesson-title"><h1>' + esc(c.heading) + '</h1>' + guideToggle() + '</div>' +
-      '<div id="guide"' + (g ? '' : ' hidden') + '>' + (g ? guideFor(c) : '') + '</div>';
-    if (c.kind === 'table') {
-      var q = D.TABLE_QUESTION;
-      h += '<div class="table-wrap"><table aria-label="สมาชิกของร้าน"><thead><tr><th scope="col">รหัสสมาชิก</th><th scope="col">ชื่อ</th></tr></thead><tbody>' +
-        D.MEMBERS.map(function (m) { return '<tr><td>' + esc(m[0]) + '</td><td>' + esc(m[1]) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-        '<h2 id="tq">' + esc(q[0]) + '</h2><div role="group" aria-labelledby="tq">' + optionList([q[1], q[2]], p.choice, 'v14-choose') + '</div>';
-    } else if (c.kind === 'stack') {
-      h += '<h2>ให้จาน 1 อยู่ด้านล่าง และจาน 3 อยู่ด้านบน</h2>' +
-        '<div class="stack" role="list" aria-label="กองจาน ใบล่างสุดอยู่ด้านล่าง">' + (p.pile.length ? p.pile.map(function (n, k) { return '<div class="plate' + (k === p.pile.length - 1 ? ' top' : '') + '" role="listitem">จาน ' + n + (k === p.pile.length - 1 ? '<span class="sr-only"> (บนสุด)</span>' : '') + '</div>'; }).join('') : '<p class="empty-pile">กองว่าง</p>') + '</div>' +
-        '<div role="status" aria-live="polite">' + explainMove(p) + '</div>' +
-        '<div class="actions">' + [1, 2, 3].map(function (n) { return '<button type="button" data-action="v14-push" data-n="' + n + '"' + (p.pile.indexOf(n) >= 0 ? ' disabled' : '') + '>วาง ' + n + '</button>'; }).join('') +
-        '<button type="button" data-action="v14-pop"' + (p.pile.length ? '' : ' disabled') + '>หยิบออก</button>' +
-        '<button type="button" data-action="v14-undo"' + (p.moves.length ? '' : ' disabled') + '>ย้อนหนึ่งขั้น</button></div>';
-    } else if (c.kind === 'queue') {
-      h += '<h2>ลูกค้ามาถึงตามลำดับ ก → ข → ค ให้ต่อคิวตามลำดับที่มาถึง แล้วเรียกคิวหนึ่งครั้ง</h2>' +
-        '<div class="queue" role="list" aria-label="คิว คนหน้าสุดอยู่ทางซ้าย">' + (p.line.length ? p.line.map(function (w, k) { return '<div class="person' + (k === 0 ? ' front' : '') + '" role="listitem">' + esc(w) + (k === 0 ? '<span class="sr-only"> (หน้าคิว)</span>' : '') + '</div>'; }).join('') : '<p class="empty-pile">คิวว่าง</p>') + '</div>' +
-        '<p class="sub">ได้รับบริการแล้ว: ' + esc(p.served.join(', ') || 'ยังไม่มี') + '</p>' +
-        '<div role="status" aria-live="polite">' + queueExplain(p) + '</div>' +
-        '<div class="actions">' + P14.QUEUE_ARRIVAL.map(function (w) { return '<button type="button" data-action="v14-enq" data-w="' + esc(w) + '"' + (p.line.indexOf(w) >= 0 || p.served.indexOf(w) >= 0 ? ' disabled' : '') + '>' + esc(w) + ' ต่อคิว</button>'; }).join('') +
-        '<button type="button" data-action="v14-deq"' + (p.line.length ? '' : ' disabled') + '>เรียกคิว</button>' +
-        '<button type="button" data-action="v14-undo"' + (p.moves.length ? '' : ' disabled') + '>ย้อนหนึ่งขั้น</button></div>';
-    } else {
-      var pr = c.practice;
-      if (pr.items) h += '<div class="slots" role="list" aria-label="รายการของ">' + pr.items.map(function (x, k) { return '<div role="listitem"><small>ช่อง ' + k + '</small><b>' + esc(x) + '</b></div>'; }).join('') + '</div>';
-      if (pr.table) h += '<div class="table-wrap"><table aria-label="ตาราง customers"><thead><tr>' + pr.table.cols.map(function (x) { return '<th scope="col">' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' + pr.table.rows.map(function (r) { return '<tr>' + r.map(function (x) { return '<td>' + esc(x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
-      if (pr.code) h += '<pre class="code14">' + esc(pr.code) + '</pre>';
-      h += '<h2 id="pq">' + esc(pr.question) + '</h2><div role="group" aria-labelledby="pq">' + optionList(pr.options, p.choice, 'v14-choose', pr.codeOptions) + '</div>';
-    }
-    var needChoice = c.kind === 'table' || c.kind === 'choice';
-    h += '<div role="status" aria-live="polite">' + practiceFeedback(c, p) + '</div>' +
-      '<div class="actions">' + b('ตรวจคำตอบ', 'v14-check', 'solid', needChoice && p.choice === null ? ' disabled' : '') + b(p.result ? 'ลองใหม่' : 'เริ่มใหม่', 'v14-restart') +
-      b(p.hint ? 'ซ่อนคำใบ้' : 'ขอคำใบ้', 'v14-hint', 'text', ' aria-expanded="' + !!p.hint + '"') + '</div>' +
-      (p.hint ? '<div class="feedback hint">' + esc(c.kind === 'stack' ? 'วาง 1 ก่อน ถ้ามี 2 ขวางอยู่ ให้หยิบออกก่อนวาง 3' : c.kind === 'table' ? 'ดูว่าแต่ละคนใช้กี่แถว' : c.kind === 'queue' ? 'คนที่ต่อคิวก่อนจะถูกเรียกก่อน' : c.practice.hint) + '</div>' : '');
+    var sub = P14.subject(c.subject), i = sub.chapters.indexOf(id), sc = W.scenarioOf(ws(), id), view = W.viewOf(ws(), id), p = prac(id), g = ws().prefs.guide, L = W.lesson(id), K = KIND[L.kind];
+    var xs = 'x.' + id + '.' + sc + '.';
+    var h = saveBanner() + '<div class="les-top"><p class="crumb">' + esc(sub.name + ' / ' + chTitle(id)) + '</p>' + dots(c) + '<span class="sub">' + esc(tr('les.ofN', { i: i + 1, n: sub.chapters.length })) + '</span>' + chip(st.status) + '</div>' +
+      (st.recommend && st.recommend.length ? '<p class="note space">' + esc(tr('les.recommend', { name: chTitle(st.recommend[0]) })) + ' <a href="#/learn/' + st.recommend[0] + '">' + esc(chTitle(st.recommend[0])) + '</a></p>' : '') +
+      '<div class="row lesson-title"><h1 id="lesTitle">' + esc(tr(xs + 'title')) + '</h1><button type="button" id="guideSwitch" class="guide-btn" data-action="v16-guide" aria-expanded="' + g + '" aria-controls="guide"><span aria-hidden="true">' + (g ? '−' : '📖') + '</span> ' + esc(tr(g ? 'les.hideGuide' : 'les.showGuide')) + '</button></div>' +
+      '<div class="toggles">' + scenarioSeg(id, false) + seg(tr('les.viewGroup'), [['scene', tr('view.scene')], ['diagram', tr('view.diagram')], ['code', tr('view.code')]], view, 'v16-view', 'view') + '</div>' +
+      '<div id="guide"' + (g ? '' : ' hidden') + '>' + (g ? guidePanel(id) : '') + '</div>' +
+      '<p class="task16">' + esc(tr(xs + 'task')) + '</p>' +
+      (sc === 'work' ? '<dl class="brief"><div><dt>' + esc(tr('brief.role')) + '</dt><dd>' + esc(tr(xs + 'role')) + '</dd></div><div><dt>' + esc(tr('brief.goal')) + '</dt><dd>' + esc(tr(xs + 'goal')) + '</dd></div><div><dt>' + esc(tr('brief.tool')) + '</dt><dd>' + esc(tr(xs + 'tool')) + '</dd></div><p class="sub">' + esc(tr('brief.sim')) + '</p></dl>' : '');
+    var stage = view === 'code' ? '<pre class="code14 codeview">' + esc(W.codeFor(id, sc, p)) + '</pre><p class="sub">' + esc(tr('les.codeNote')) + '</p>' : view === 'diagram' ? K.diagram(id, sc, p) : K.scene(id, sc, p);
+    h += '<section class="stage16 k-' + L.kind + ' s-' + sc + ' v-' + view + '" aria-label="' + esc(tr('les.stage', { title: tr(xs + 'title') })) + '" data-scenario="' + sc + '" data-view="' + view + '">' + stage + '</section>' + (K.status ? K.status(id, sc, p) : '');
+    var rt = resultText(id, sc, p), lt = lastText(id, sc, p);
+    h += '<div class="fb16" role="status" aria-live="polite">' + (lt && (g || L.kind === 'queue' || L.kind === 'stack' || L.kind === 'array') ? '<p class="live">' + esc(lt) + '</p>' : '') +
+      (rt ? '<div class="feedback' + (rt.ok ? '' : ' wrong') + '">' + esc(rt.msg) + (rt.work ? '<br><b>' + esc(rt.work) + '</b>' : '') + '</div>' : '') + '</div>';
+    h += '<div class="controls16">' + K.controls(id, sc, p) +
+      (L.kind === 'queue' ? '' : '<div class="actions primary-row">' + b(esc(tr('les.check')), 'v16-check', 'solid big', W.evaluate(id, p.data) ? '' : ' disabled') + '</div>') +
+      '<div class="actions secondary">' + b('<span aria-hidden="true">↶</span> ' + esc(tr(L.kind === 'stack' ? 'les.undoMine' : 'les.undo')), 'v16-undo', '', p.history.length ? '' : ' disabled') +
+      b('<span aria-hidden="true">⟳</span> ' + esc(tr('les.restart')), 'v16-restart') +
+      b('<span aria-hidden="true">💡</span> ' + esc(tr(ui.hintOpen === id ? 'les.hideHint' : 'les.hint')), 'v16-hint', '', ' aria-expanded="' + (ui.hintOpen === id) + '"') +
+      '<a class="btn-link" href="#/test/' + id + '">' + esc(tr('les.toTest')) + ' <span aria-hidden="true">→</span></a></div>' +
+      (ui.hintOpen === id ? '<div class="feedback hint">' + esc(tr('x.' + id + '.hint')) + '</div>' : '') + '</div>';
+    if (L.kind === 'queue') h += predictBox(id, sc, p);
+    h += mappingLegend(id) + '<p class="sub meta16"><span data-since="' + esc(p.startedAt) + '" data-key="les.elapsed">' + esc(tr('les.elapsed', { t: fmtMs(Date.now() - Date.parse(p.startedAt)) })) + '</span> · ' + esc(tr('les.attempt', { n: p.attempt })) + ' · ' + esc(tr('les.sameTask')) + '</p>';
     var stNow = P14.chapterStatus(path(), id).status;
-    if (stNow === 'practiced') h += '<div class="step-next"><p><b>ฝึกสำเร็จแล้ว</b> ขั้นต่อไปคือทดสอบ 2 ข้อเพื่อผ่านบท ' + esc(c.short) + ' ระหว่างทดสอบไม่มีคำใบ้</p><a class="btn-link solid" href="#/test/' + id + '">ทดสอบเพื่อผ่านบท</a></div>';
-    else if (stNow === 'passed') { var nx = P14.nextStep(path(), c.subject); h += '<div class="step-next"><p>ผ่านบทนี้แล้ว ฝึกซ้ำได้ ไม่นับเพิ่ม</p><a class="btn-link solid" href="' + nextHref(nx) + '">' + esc(nextLabel(nx)) + '</a></div>'; }
-    else h += '<p class="sub space">ฝึกให้สำเร็จก่อน แล้วจึงทดสอบเพื่อผ่านบท หรือ <a href="#/test/' + id + '">ไปทดสอบเลย</a></p>';
+    if (stNow === 'practiced') h += '<div class="step-next"><p><b>' + esc(tr('les.practicedTitle')) + '</b> ' + esc(tr('les.practicedNext', { name: chTitle(id) })) + '</p><a class="btn-link solid" href="#/test/' + id + '">' + esc(tr('les.testToPass')) + '</a></div>';
+    else if (stNow === 'passed') { var nx = P14.nextStep(path(), c.subject); h += '<div class="step-next"><p>' + esc(tr('les.passedNext')) + '</p><a class="btn-link solid" href="' + nextHref(nx) + '">' + esc(nextLabel(nx)) + '</a></div>'; }
+    else h += '<p class="sub space">' + esc(tr('les.practiceFirst')) + ' <a href="#/test/' + id + '">' + esc(tr('les.goTestNow')) + '</a></p>';
     return h;
   }
 
-  /* ---------- chapter test ---------- */
-  function testOf(id) { var m = v14().test; if (!m[id]) m[id] = P14.newTest(); return m[id]; }
+  /* ---------- chapter test (state saved per lesson; scenario locked while it runs) ---------- */
+  function testOf(id) { return (ws().tests && ws().tests[id]) || W.newTest(now()); }
+  function setTest(id, t) { var s = JSON.parse(JSON.stringify(ws())); s.tests[id] = t; return commitWs(s); }
   function v14Test(id) {
     if (legacyRoute('test', id)) return null;
     var c = P14.chapter(id);
-    if (!c) throw new Error('ไม่พบแบบทดสอบ');
+    if (!c) throw new Error(tr('err.noTest'));
     selectSubjectOf(id);
     var st = P14.chapterStatus(path(), id);
     if (st.status === 'locked') return lockedPanel(id, 'test');
-    var t = testOf(id), q = c.test[t.step], pend = v14().pending && v14().pending.kind === 'pass' && v14().pending.id === id;
-    if (pend) return saveBanner() + '<h1>ตอบถูกครบ 2 ข้อ</h1><p>ผลสอบบท ' + esc(c.short) + ' ยังไม่ได้บันทึก กด “ลองบันทึกอีกครั้ง”</p>';
-    var h = '<div class="row"><b>ทดสอบเพื่อผ่านบท · ' + esc(c.short) + '</b><small>ข้อ ' + (t.step + 1) + ' จาก 2</small></div>' +
-      '<div class="track" role="progressbar" aria-label="ความคืบหน้าแบบทดสอบ" aria-valuemin="1" aria-valuemax="2" aria-valuenow="' + (t.step + 1) + '"><div style="width:' + 50 * (t.step + 1) + '%"></div></div>' +
-      (st.status === 'passed' ? '<p class="note">คุณผ่านบทนี้แล้ว ทดสอบซ้ำได้ ผลผ่านเดิมยังอยู่แม้ครั้งนี้ไม่ผ่าน</p>' : '') +
-      '<h1 id="tTitle">' + esc(q[0]) + '</h1><div role="group" aria-labelledby="tTitle">' + [q[1], q[2]].map(function (a, i) {
+    if (!ws().tests[id]) setTest(id, W.newTest(now()));
+    var t = testOf(id), pend = v14().pending && v14().pending.kind === 'pass' && v14().pending.id === id;
+    if (pend) return saveBanner() + '<h1>' + esc(tr('test.pendTitle')) + '</h1><p>' + esc(tr('test.pendBody', { name: chTitle(id) })) + '</p>';
+    var qk = 'ch.' + id + '.t' + t.step;
+    var h = saveBanner() + '<div class="row"><b>' + esc(tr('test.title', { name: chTitle(id) })) + '</b><small>' + esc(tr('test.qOf', { n: t.step + 1 })) + ' · <span data-since="' + esc(t.startedAt) + '" data-key="test.time">' + esc(tr('test.time', { t: fmtMs(Date.now() - Date.parse(t.startedAt)) })) + '</span></small></div>' +
+      '<div class="track" role="progressbar" aria-label="' + esc(tr('test.progress')) + '" aria-valuemin="1" aria-valuemax="2" aria-valuenow="' + (t.step + 1) + '"><div style="width:' + 50 * (t.step + 1) + '%"></div></div>' +
+      '<div class="toggles">' + scenarioSeg(id, true) + '</div><p class="sub" id="scenLock">' + esc(tr('les.scenarioLocked')) + '</p>' +
+      (st.status === 'passed' ? '<p class="note">' + esc(tr('test.again')) + '</p>' : '') +
+      '<h1 id="tTitle">' + esc(tr(qk + '.q')) + '</h1><div role="group" aria-labelledby="tTitle">' + [tr(qk + '.a'), tr(qk + '.b')].map(function (a, i) {
         return '<button type="button" class="option' + (t.choice === i ? ' chosen' : '') + '" aria-pressed="' + (t.choice === i) + '" data-action="v14-test-pick" data-i="' + i + '"' + (t.wrong ? ' disabled' : '') + '>' + (t.choice === i ? '<span aria-hidden="true">✓&nbsp; </span>' : '') + esc(a) + '</button>';
       }).join('') + '</div>';
     if (t.wrong) {
-      h += '<div class="feedback wrong" role="status">ยังไม่ผ่านข้อนี้ บันทึกความพยายามแล้ว ผลที่ดีที่สุดและสิทธิ์เดิมยังอยู่</div><div class="actions">' +
-        b('ลองข้อนี้อีกครั้ง', 'v14-test-retry', 'solid') + b('เริ่มทดสอบใหม่', 'v14-test-restart') + '<a class="btn-link" href="#/learn/' + id + '">กลับไปเรียน</a></div>';
+      h += '<div class="feedback wrong" role="status">' + esc(tr('test.wrong')) + '</div><div class="actions">' +
+        b(esc(tr('test.retry')), 'v14-test-retry', 'solid') + b(esc(tr('test.restart')), 'v14-test-restart') + '<a class="btn-link" href="#/learn/' + id + '">' + esc(tr('test.backLearn')) + '</a></div>';
     } else {
-      h += '<div class="actions"><button type="button" class="solid" data-action="v14-test-check"' + (t.choice === null ? ' disabled' : '') + '>ตรวจคำตอบ</button></div>' +
-        '<p class="sub space">ระหว่างทดสอบไม่มีคำใบ้หรือคำอธิบาย ตอบถูกครบ 2 ข้อจึงผ่านบท' + (c.levelSkill !== null ? ' และได้ L2 เฉพาะด้าน' + esc(D.SKILLS[c.levelSkill]) : ' (บทนี้ไม่เปลี่ยนระดับทักษะ)') + '</p>';
+      h += '<div class="actions"><button type="button" class="solid" data-action="v14-test-check"' + (t.choice === null ? ' disabled' : '') + '>' + esc(tr('test.check')) + '</button></div>' +
+        '<p class="sub space">' + esc(tr('test.rule') + (c.levelSkill !== null ? tr('test.ruleLevel', { skill: skillName(c.levelSkill) }) : tr('test.ruleNoLevel'))) + '</p>';
     }
     return h;
   }
   function v14Pass(id) {
     if (legacyRoute('pass', id)) return null;
     var c = P14.chapter(id);
-    if (!c) throw new Error('ไม่พบผลทดสอบ');
+    if (!c) throw new Error(tr('err.noResult'));
     var p = path();
     if (!p.chapters[id].passed) { replaceHash('#/test/' + id); return null; }
     var lp = v14().lastPass && v14().lastPass.id === id ? v14().lastPass : null;
     var cnt = P14.counts(p, c.subject), n = P14.nextStep(p, c.subject), sub = P14.subject(c.subject);
-    var lvl = lp && lp.before !== lp.after ? '<p class="level-change">' + esc(D.SKILLS[c.levelSkill]) + ': ' + esc(levelLabel(lp.before)) + ' → <b>' + esc(levelLabel(lp.after)) + '</b></p>' : '';
-    var again = lp && !lp.first ? '<p class="note">คุณผ่านบทนี้ไว้แล้วตั้งแต่ ' + esc(fmtDate(p.chapters[id].passedAt)) + ' ครั้งนี้ไม่นับซ้ำ</p>' : '';
-    var unlocked = lp && lp.first && n.type === 'chapter' ? '<p>ปลดล็อกบท ' + esc(chTitle(n.id)) + ' แล้ว</p>' : (lp && lp.first && n.type === 'challenge' ? '<p>พร้อมเข้า Playground Tier 1 / Unit 1 แล้ว</p>' : '');
-    return '<span class="tag">ผ่านบท ' + esc(c.short) + ' แล้ว • ตอบถูก 2 จาก 2 ข้อ</span><h1>ผ่านบท ' + esc(c.topic) + '</h1>' + again + lvl + unlocked +
-      '<p class="sub">' + esc(sub.name) + ' ผ่านแล้ว ' + cnt.passed + ' จาก ' + cnt.total + ' บท</p>' +
-      '<div class="actions stack-sm"><a class="btn-link solid" href="' + nextHref(n) + '">' + esc(nextLabel(n)) + '</a><a class="btn-link" href="#/learn/' + id + '">ทบทวน ' + esc(c.short) + '</a><a class="btn-link" href="#/path/' + c.subject + '">ดูเส้นทางเรียน</a></div>';
+    var lvl = lp && lp.before !== lp.after ? '<p class="level-change">' + esc(skillName(c.levelSkill)) + ': ' + esc(levelLabel(lp.before)) + ' → <b>' + esc(levelLabel(lp.after)) + '</b></p>' : '';
+    var again = lp && !lp.first ? '<p class="note">' + esc(tr('pass.already', { date: fmtDateL(p.chapters[id].passedAt) })) + '</p>' : '';
+    var unlocked = lp && lp.first && n.type === 'chapter' ? '<p>' + esc(tr('pass.unlocked', { name: chTitle(n.id) })) + '</p>' : (lp && lp.first && n.type === 'challenge' ? '<p>' + esc(tr('pass.pgReady')) + '</p>' : '');
+    return '<span class="tag">' + esc(tr('pass.tag', { name: chTitle(id) })) + '</span><h1>' + esc(tr('pass.title', { topic: tr('ch.' + id + '.topic') })) + '</h1>' + again + lvl + unlocked +
+      '<p class="sub">' + esc(tr('pass.count', { subj: sub.name, a: cnt.passed, b: cnt.total })) + '</p>' +
+      '<div class="actions stack-sm"><a class="btn-link solid" href="' + nextHref(n) + '">' + esc(nextLabel(n)) + '</a><a class="btn-link" href="#/learn/' + id + '">' + esc(tr('pass.review', { name: chTitle(id) })) + '</a><a class="btn-link" href="#/path/' + c.subject + '">' + esc(tr('home.viewPath')) + '</a></div>';
   }
 
   /* ---------- Playground ---------- */
@@ -933,54 +1197,56 @@
     if (m[cid] === undefined) m[cid] = e && e.code !== null ? e.code : x.c.starter;
     return m[cid];
   }
+  var INJ = "' OR '1'='1";
+  function rowsText(n) { return n === null || n === undefined ? '—' : tr('pg.rows', { n: n }); }
   function pgResultHtml(res) {
-    if (!res) return '<p class="sub">ยังไม่ได้ตรวจ กด “Run &amp; Test” เพื่อตรวจโค้ด</p>';
-    if (res.status === 'error') return '<div class="feedback wrong" role="alert"><b>ตัวตรวจขัดข้อง</b> ยังไม่ได้ตัดสินว่าผ่านหรือไม่ผ่าน ไม่หักคะแนน และโค้ดของคุณยังอยู่<div class="actions">' + b('ลองตรวจอีกครั้ง', 'v14-pg-run', 'solid') + '</div></div>';
+    if (!res) return '<p class="sub">' + esc(tr('pg.notChecked')) + '</p>';
+    if (res.status === 'error') return '<div class="feedback wrong" role="alert"><b>' + esc(tr('pg.checkerDown')) + '</b> ' + esc(tr('pg.checkerDownBody')) + '<div class="actions">' + b(esc(tr('pg.checkAgain')), 'v14-pg-run', 'solid') + '</div></div>';
     var ok = res.status === 'passed';
-    var h = '<div class="feedback' + (ok ? '' : ' wrong') + '"><b>' + esc(ok ? 'ผ่านด่าน' : 'ยังไม่ผ่าน') + '</b> ' + esc(res.plain) + '</div><p class="sub">' + esc(res.summary) + '</p>';
-    h += '<ul class="cases">' + res.tests.map(function (t) { return '<li><span>' + esc(t.name) + '</span>' + chip(t.status === 'passed' ? 'passed' : t.status === 'failed' ? 'locked' : 'open', t.status === 'passed' ? 'ผ่าน' : t.status === 'failed' ? 'ไม่ผ่าน' : 'ยังไม่ได้รัน') + '<small>คาดหวัง ' + esc(t.expected) + ' · ได้จริง ' + esc(t.actual) + '</small></li>'; }).join('') + '</ul>';
-    var tech = '<p><b>Static Check</b> ' + (res.staticOk ? 'ผ่าน' : 'ไม่ผ่าน') + '</p><ul>' + res.static.map(function (s) { return '<li>' + (s.ok ? '✓ ' : '✗ ') + esc(s.name) + '</li>'; }).join('') + '</ul>' +
-      '<p><b>Behavioral Check</b> ' + (res.behaviourOk ? 'ผ่าน' : 'ไม่ผ่าน') + ' (จำลองกับข้อมูลลูกค้า 3 แถว)</p><ul>' + res.tests.map(function (t) { return '<li>' + esc(t.name) + ': ' + esc(t.explain || '') + '</li>'; }).join('') + '</ul>' +
-      (res.flow ? '<p><b>เส้นทางข้อมูล</b></p><p class="flow" aria-label="เส้นทางข้อมูล">' + res.flow.hops.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('<i aria-hidden="true">→</i>') + ' ' + chip(res.flow.safe ? 'passed' : 'locked', res.flow.safe ? 'ส่งเป็นค่าแยก' : 'ยังปนเป็นคำสั่ง') + '</p>' : '');
-    return h + '<details><summary>ดูผลตรวจเชิงเทคนิค</summary>' + tech + '</details>';
+    var h = '<div class="feedback' + (ok ? '' : ' wrong') + '"><b>' + esc(tr(ok ? 'pg.passedWord' : 'pg.notPassedWord')) + '</b> ' + esc(tr(res.plainKey, res.plainParams)) + '</div><p class="sub">' + esc(res.summary) + '</p>';
+    h += '<ul class="cases">' + res.tests.map(function (t) { return '<li><span>' + esc(tr(t.k, { inj: INJ })) + '</span>' + chip(t.status === 'passed' ? 'passed' : t.status === 'failed' ? 'locked' : 'open', tr(t.status === 'passed' ? 'pg.pass' : t.status === 'failed' ? 'pg.fail' : 'pg.notRun')) + '<small>' + esc(tr('pg.expected', { a: rowsText(t.n), b: rowsText(t.got) })) + '</small></li>'; }).join('') + '</ul>';
+    var tech = '<p><b>' + esc(tr('pg.staticTitle')) + '</b> ' + esc(tr(res.staticOk ? 'pg.pass' : 'pg.fail')) + '</p><ul>' + res.static.map(function (s) { return '<li>' + (s.ok ? '✓ ' : '✗ ') + esc(tr(s.k, s.p)) + '</li>'; }).join('') + '</ul>' +
+      '<p><b>' + esc(tr('pg.behTitle')) + '</b> ' + esc(tr(res.behaviourOk ? 'pg.pass' : 'pg.fail') + tr('pg.behNote')) + '</p><ul>' + res.tests.map(function (t) { return '<li>' + esc(tr(t.k, { inj: INJ })) + ': ' + esc(t.ek ? tr(t.ek) : '') + '</li>'; }).join('') + '</ul>' +
+      (res.flow ? '<p><b>' + esc(tr('pg.flowTitle')) + '</b></p><p class="flow" aria-label="' + esc(tr('pg.flowTitle')) + '">' + res.flow.hops.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('<i aria-hidden="true">→</i>') + ' ' + chip(res.flow.safe ? 'passed' : 'locked', tr(res.flow.safe ? 'pg.flowSafe' : 'pg.flowUnsafe')) + '</p>' : '');
+    return h + '<details><summary>' + esc(tr('pg.tech')) + '</summary>' + tech + '</details>';
   }
   function v14Playground(cid) {
     var x = P14.challenge(cid);
-    if (!x) throw new Error('ไม่พบโจทย์');
+    if (!x) throw new Error(tr('err.noChallenge'));
     if (curSid() !== 'sec') commitDemo(Object.assign(JSON.parse(JSON.stringify(demo())), { course: 1 }));
-    var p = path(), st = P14.challengeStatus(p, cid);
-    var crumb = '<p class="crumb">Playground · Tier ' + x.tier.no + ' ' + esc(x.tier.name) + ' / Unit ' + x.unit.no + ' ' + esc(x.unit.code + ' ' + x.unit.name) + '</p>';
+    var p = path(), st = P14.challengeStatus(p, cid), ck = 'pgc.' + cid + '.';
+    var crumb = '<p class="crumb">' + esc(tr('pg.crumb', { t: x.tier.no, tn: tr('tier.' + x.tier.id), u: x.unit.no, un: x.unit.code + ' ' + x.unit.name })) + '</p>';
     if (st.status === 'locked') {
       var m = P14.challenge(st.missing[0]).c;
-      return crumb + '<h1>ข้อ ' + x.c.no + ' ' + esc(x.c.title) + ' ยังล็อกอยู่</h1><p>ต้องผ่านด่านข้อ ' + m.no + ' ' + esc(m.title) + ' ก่อน</p><div class="actions"><a class="btn-link solid" href="#/pg/' + m.id + '">ไปข้อ ' + m.no + '</a><a class="btn-link" href="#/path/sec">ดูเส้นทางเรียน</a></div>';
+      return crumb + '<h1>' + esc(tr('pg.lockedTitle', { no: x.c.no, title: pgTitle(x.c) })) + '</h1><p>' + esc(tr('pg.lockedBody', { no: m.no, title: pgTitle(m) })) + '</p><div class="actions"><a class="btn-link solid" href="#/pg/' + m.id + '">' + esc(tr('pg.goTo', { no: m.no })) + '</a><a class="btn-link" href="#/path/sec">' + esc(tr('home.viewPath')) + '</a></div>';
     }
     if (!p.playground[cid]) { savePath(P14.openChallenge(p, cid, now())); p = path(); }
     var e = p.playground[cid] || { checks: 0, points: 0, timeMs: 0, firstAt: now() }, res = v14().res[cid], code = pgCode(cid);
-    var u = P14.unitCounts(p, x.unit.id), tot = P14.totals(p);
+    var u = P14.unitCounts(p, x.unit.id), tot = P14.totals(p), nh = v14().hints[cid] || 0;
     var introsDone = P14.subject('sec').chapters.every(function (id) { return p.chapters[id].passed; });
-    var h = crumb + '<div class="row"><h1>ข้อ ' + x.c.no + ' · ' + esc(x.c.title) + ' <small>(' + esc(x.c.mode) + ')</small></h1>' + chip(st.status === 'passed' ? 'passed' : st.status, st.status === 'passed' ? 'ผ่านด่านแล้ว' : null) + '</div>' +
-      '<p class="note">โหมดจำลองในเบราว์เซอร์: ตรวจโครงสร้างโค้ดและจำลองผลกับข้อมูลตัวอย่าง ไม่ได้รันโค้ดบนเครื่องแม่ข่าย ผลนี้ไม่ใช่ผลรับรอง' + (x.c.original ? '' : ' · โจทย์ข้อนี้เป็นโจทย์จำลองของ Demo ไม่ใช่โจทย์ต้นฉบับ') + '</p>' +
-      (!introsDone && !tot.passed ? '<p class="note">มือใหม่แนะนำให้เรียนบทนำ 3 บทก่อน <a href="#/path/sec">ดูบทนำ</a></p>' : '') +
-      '<p class="sub">ผ่านแล้ว ' + u.passed + ' / ' + u.total + ' ข้อใน Unit ' + x.unit.no + ' (นับเฉพาะข้อที่เปิดได้ใน Demo) · ' + x.c.points + ' คะแนนตามภาพเว็บหลัก (ยังไม่ยืนยันว่าเป็นคะแนนฐานหรือสุทธิ)</p>' + saveBanner() +
-      '<div class="pg14"><section class="pg-task"><h2>โจทย์</h2><p>' + esc(x.c.task) + '</p><p><b>สิ่งที่ต้องเป็นจริง</b></p><ul>' + x.c.expected.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></section>' +
-      '<section class="pg-editor"><div class="row"><label for="langSelect">ภาษา</label><select id="langSelect" aria-describedby="langNote"><option selected>Python</option><option disabled>JavaScript (ยังไม่รองรับใน Demo)</option></select></div>' +
-      '<p class="sub" id="langNote">ตัวตรวจรองรับเฉพาะ Python ตรงกับโค้ดเริ่มต้น</p>' +
-      '<label class="sr-only" for="pgEditor">โค้ด Python</label><textarea id="pgEditor" class="code14 editor" spellcheck="false" autocapitalize="off" autocomplete="off" data-cid="' + esc(cid) + '">' + esc(code) + '</textarea>' +
+    var h = crumb + '<div class="row"><h1>' + esc(tr('pg.title', { no: x.c.no, title: pgTitle(x.c) })) + ' <small>(' + esc(x.c.mode) + ')</small></h1>' + chip(st.status === 'passed' ? 'passed' : st.status, st.status === 'passed' ? tr('chip.pgPassed') : null) + '</div>' +
+      '<p class="note">' + esc(tr('pg.simNote') + (x.c.original ? '' : tr('pg.simDemoTask'))) + '</p>' +
+      (!introsDone && !tot.passed ? '<p class="note">' + esc(tr('pg.introNote')) + ' <a href="#/path/sec">' + esc(tr('pg.introLink')) + '</a></p>' : '') +
+      '<p class="sub">' + esc(tr('pg.unitCount', { a: u.passed, b: u.total, u: x.unit.no, pts: x.c.points })) + '</p>' + saveBanner() +
+      '<div class="pg14"><section class="pg-task"><h2>' + esc(tr('pg.task')) + '</h2><p>' + esc(tr(ck + 'task')) + '</p><p><b>' + esc(tr('pg.mustBeTrue')) + '</b></p><ul>' + [0, 1].map(function (i) { return '<li>' + esc(tr(ck + 'exp' + i, { inj: INJ })) + '</li>'; }).join('') + '</ul></section>' +
+      '<section class="pg-editor"><div class="row"><label for="langSelect">' + esc(tr('pg.lang')) + '</label><select id="langSelect" aria-describedby="langNote"><option selected>Python</option><option disabled>' + esc(tr('pg.jsSoon')) + '</option></select></div>' +
+      '<p class="sub" id="langNote">' + esc(tr('pg.langNote')) + '</p>' +
+      '<label class="sr-only" for="pgEditor">' + esc(tr('pg.editor')) + '</label><textarea id="pgEditor" class="code14 editor" spellcheck="false" autocapitalize="off" autocomplete="off" lang="en" translate="no" data-cid="' + esc(cid) + '">' + esc(code) + '</textarea>' +
       '<div class="actions">' + b('Run &amp; Test', 'v14-pg-run', 'solid', v14().running ? ' disabled' : '') +
-      b((v14().hints[cid] || 0) < x.c.hints.length ? 'ขอคำใบ้ (' + ((v14().hints[cid] || 0) + 1) + '/' + x.c.hints.length + ')' : 'ใช้คำใบ้ครบแล้ว', 'v14-pg-hint', 'text', (v14().hints[cid] || 0) >= x.c.hints.length ? ' disabled' : '') +
-      b('รีเซ็ตด่าน', 'v14-pg-reset', 'text') + '</div>' +
-      (ui.confirm && ui.confirm.type === 'pg-reset' ? '<div class="feedback wrong" role="alert">รีเซ็ตด่านจะเปลี่ยนโค้ดของข้อนี้กลับเป็นโค้ดเริ่มต้นเท่านั้น ผลผ่าน คะแนน และเวลาเดิมยังอยู่<div class="actions">' + b('ยืนยันรีเซ็ตโค้ด', 'v14-pg-reset-yes', 'solid') + b('ยกเลิก', 'cancel-confirm') + '</div></div>' : '') +
-      x.c.hints.slice(0, v14().hints[cid] || 0).map(function (s) { return '<div class="feedback hint"><b>คำใบ้:</b> ' + esc(s) + '</div>'; }).join('') + '</section>' +
-      '<section class="pg-result" aria-live="polite"><h2 tabindex="-1">ผลตรวจ</h2>' + (v14().running ? '<p class="sub">กำลังตรวจ…</p>' : pgResultHtml(res)) + '</section></div>';
+      b(esc(nh < x.c.hints.length ? tr('pg.hint', { a: nh + 1, b: x.c.hints.length }) : tr('pg.hintsUsed')), 'v14-pg-hint', 'text', nh >= x.c.hints.length ? ' disabled' : '') +
+      b(esc(tr('pg.reset')), 'v14-pg-reset', 'text') + '</div>' +
+      (ui.confirm && ui.confirm.type === 'pg-reset' ? '<div class="feedback wrong" role="alert">' + esc(tr('pg.resetConfirm')) + '<div class="actions">' + b(esc(tr('pg.resetYes')), 'v14-pg-reset-yes', 'solid') + b(esc(tr('cancel')), 'cancel-confirm') + '</div></div>' : '') +
+      x.c.hints.slice(0, nh).map(function (s, i) { return '<div class="feedback hint"><b>' + esc(tr('pg.hintLabel')) + '</b> ' + esc(tr(ck + 'hint' + i)) + '</div>'; }).join('') + '</section>' +
+      '<section class="pg-result" aria-live="polite"><h2 tabindex="-1">' + esc(tr('pg.result')) + '</h2>' + (v14().running ? '<p class="sub">' + esc(tr('pg.checking')) + '</p>' : pgResultHtml(res)) + '</section></div>';
     if (st.status === 'passed') {
       var n = P14.nextStep(p, 'sec'), unitDone = u.passed === u.total;
-      h += '<section class="pg-after"><h2>ผ่านด่านแล้ว · ได้ ' + e.points + ' คะแนน (บันทึกครั้งเดียว)</h2>' +
-        '<div class="examples"><div><b>ตัวอย่างเสี่ยง</b><pre class="code14">' + esc(x.c.examples.risky) + '</pre></div><div><b>ตัวอย่างปลอดภัย</b><pre class="code14">' + esc(x.c.examples.safe) + '</pre></div></div>' +
-        (unitDone ? '<p><b>จบ Unit ' + x.unit.no + ' แล้ว</b> ' + esc(n.type === 'blocked' ? n.reason.text : '') + '</p>' : '') +
-        '<div class="actions">' + (n.type === 'challenge' ? '<a class="btn-link solid" href="#/pg/' + n.id + '">ทำข้อถัดไป: ข้อ ' + P14.challenge(n.id).c.no + ' ' + esc(P14.challenge(n.id).c.title) + '</a>' : '<a class="btn-link solid" href="#/path/sec">ดูเงื่อนไขหน่วยถัดไป</a><a class="btn-link" href="#/summary">ดูผลรวม</a>') + '</div></section>';
+      h += '<section class="pg-after"><h2>' + esc(tr('pg.after', { pts: e.points })) + '</h2>' +
+        '<div class="examples"><div><b>' + esc(tr('pg.risky')) + '</b><pre class="code14">' + esc(x.c.examples.risky) + '</pre></div><div><b>' + esc(tr('pg.safe')) + '</b><pre class="code14">' + esc(x.c.examples.safe) + '</pre></div></div>' +
+        (unitDone ? '<p><b>' + esc(tr('pg.unitDone', { u: x.unit.no })) + '</b> ' + esc(n.type === 'blocked' ? blockedText(n.reason) : '') + '</p>' : '') +
+        '<div class="actions">' + (n.type === 'challenge' ? '<a class="btn-link solid" href="#/pg/' + n.id + '">' + esc(tr('pg.nextChallenge', { no: P14.challenge(n.id).c.no, title: pgTitle(P14.challenge(n.id).c) })) + '</a>' : '<a class="btn-link solid" href="#/path/sec">' + esc(tr('pg.nextUnitRule')) + '</a><a class="btn-link" href="#/summary">' + esc(tr('hero.summary')) + '</a>') + '</div></section>';
     }
-    h += '<details class="score14"><summary>ดูรายละเอียดคะแนนและเวลา</summary><ul><li>คะแนนข้อนี้: ' + (e.passed ? e.points : 0) + ' / ' + x.c.points + '</li><li>เวลาในข้อนี้: ' + (e.passed ? fmtMs(e.timeMs) : 'ยังไม่จบ (เริ่ม ' + esc(fmtDate(e.firstAt)) + ')') + '</li>' +
-      '<li>จำนวนครั้งที่ตรวจ: ' + (e.checks || 0) + ' (ตัวตรวจขัดข้องไม่นับ)</li><li>คะแนนรวม Playground: ' + tot.points + '</li><li>เวลารวมของข้อที่ผ่าน: ' + fmtMs(tot.timeMs) + '</li></ul><p class="sub">' + esc(P14.PASS_RULE) + '</p></details>';
+    h += '<details class="score14"><summary>' + esc(tr('pg.scoreSum')) + '</summary><ul><li>' + esc(tr('pg.scoreThis', { a: e.passed ? e.points : 0, b: x.c.points })) + '</li><li>' + esc(tr('pg.timeThis', { t: e.passed ? fmtMs(e.timeMs) : tr('pg.timeOpen', { at: fmtDateL(e.firstAt) }) })) + '</li>' +
+      '<li>' + esc(tr('pg.checks', { n: e.checks || 0 })) + '</li><li>' + esc(tr('pg.totalPts', { n: tot.points })) + '</li><li>' + esc(tr('pg.totalTime', { t: fmtMs(tot.timeMs) })) + '</li></ul><p class="sub">' + esc(tr('pg.passRule')) + '</p></details>';
     return h;
   }
   function runPg(cid) {
@@ -990,71 +1256,91 @@
       v14().running = false;
       var r = P14.recordCheck(path(), cid, res, code, now());
       v14().res[cid] = res;
-      if (!savePath(r.path)) v14().pending = { kind: 'pg', id: cid, path: r.path, what: res.status === 'passed' ? 'ผลผ่านด่านของข้อนี้' : 'ผลตรวจครั้งนี้' };
+      if (!savePath(r.path)) v14().pending = { kind: 'pg', id: cid, path: r.path, what: [res.status === 'passed' ? 'what.pgPass' : 'what.pgCheck', {}] };
       ui.focusSel = '.pg-result h2'; render();
     });
   }
   function v14Summary() {
     var p = path(), tot = P14.totals(p);
-    var h = '<h1>ผลรวมการเรียน</h1><p class="sub">ข้อมูลจำลองของโปรไฟล์นี้ในเบราว์เซอร์ ไม่ใช่ผลรับรอง</p>';
+    var h = '<h1>' + esc(tr('sum.title')) + '</h1><p class="sub">' + esc(tr('sum.sub')) + '</p>';
     h += P14.SUBJECTS.map(function (sub) {
       var cnt = P14.counts(p, sub.id), n = P14.nextStep(p, sub.id);
-      return '<section class="sum"><h2>' + esc(sub.name) + '</h2><p>ผ่านบท ' + cnt.passed + ' / ' + cnt.total + ' · ฝึกสำเร็จ ' + cnt.practiced + ' / ' + cnt.total + '</p><ul>' +
-        sub.chapters.map(function (id) { var ch = p.chapters[id]; return '<li>' + esc(chTitle(id)) + ': ' + (ch.passed ? 'ผ่านบท' : ch.practiced ? 'ฝึกสำเร็จ' : 'ยังไม่เริ่ม') + ' · <a href="#/learn/' + id + '">ทบทวน</a></li>'; }).join('') + '</ul>' +
-        '<p>ขั้นถัดไป: <a href="' + nextHref(n) + '">' + esc(n.type === 'blocked' ? 'ดูเงื่อนไข' : n.type === 'done' ? 'จบวิชาแล้ว' : nextLabel(n)) + '</a>' + (n.type === 'blocked' ? ' <span class="sub">' + esc(n.reason.text) + '</span>' : '') + '</p></section>';
+      return '<section class="sum"><h2>' + esc(sub.name) + '</h2><p>' + esc(tr('sum.counts', { p: cnt.passed, t: cnt.total, pr: cnt.practiced })) + '</p><ul>' +
+        sub.chapters.map(function (id) { var ch = p.chapters[id]; return '<li>' + esc(chTitle(id)) + ': ' + esc(tr(ch.passed ? 'sum.passed' : ch.practiced ? 'sum.practiced' : 'sum.notStarted')) + ' · <a href="#/learn/' + id + '">' + esc(tr('sum.review')) + '</a></li>'; }).join('') + '</ul>' +
+        '<p>' + esc(tr('sum.next')) + ' <a href="' + nextHref(n) + '">' + esc(n.type === 'blocked' ? tr('sum.seeRule') : n.type === 'done' ? tr('sum.subjectDone') : nextLabel(n)) + '</a>' + (n.type === 'blocked' ? ' <span class="sub">' + esc(blockedText(n.reason)) + '</span>' : '') + '</p></section>';
     }).join('');
-    h += '<section class="sum"><h2>Playground</h2><p>ผ่านด่าน ' + tot.passed + ' / ' + tot.open + ' ข้อที่เปิดได้ · คะแนนรวม ' + tot.points + ' · เวลารวม ' + fmtMs(tot.timeMs) + '</p><p class="sub">' + esc(P14.PLAYGROUND.counterNote) + '</p></section>';
+    h += '<section class="sum"><h2>Playground</h2><p>' + esc(tr('sum.pg', { a: tot.passed, b: tot.open, pts: tot.points, t: fmtMs(tot.timeMs) })) + '</p><p class="sub">' + esc(tr('pg.counterNote')) + '</p></section>';
     return h;
   }
 
+  /* ---------- actions ---------- */
+  function markPracticedIfOk(id, p) {
+    var c = P14.chapter(id);
+    if (!p.result || !p.result.ok || path().chapters[id].practiced) return;
+    var d13 = c.legacy13 !== undefined ? D.markPracticed(demo(), c.legacy13) : null;
+    var np = P14.markPracticed(path(), id);
+    if (!savePath(np, d13)) v14().pending = { kind: 'practice', id: id, path: np, demo: d13, what: ['what.practice', {}] };
+  }
+  function handleV16(a, el, ev) {
+    var id = (location.hash.split('/')[2] || ''), p;
+    switch (a) {
+      case 'ws-locale': {
+        var l = el.getAttribute('data-l');
+        if (state) commitWs(W.setLocale(ws(), l)); else ui.locale = l;
+        ui.focusSel = '[data-action="ws-locale"][data-l="' + l + '"]'; render(); return true;
+      }
+      case 'v16-scen': commitWs(W.setScenario(ws(), id, el.getAttribute('data-sc'))); ui.focusSel = '[data-action="v16-scen"][data-sc="' + el.getAttribute('data-sc') + '"]'; render(); return true;
+      case 'v16-view': commitWs(W.setView(ws(), id, el.getAttribute('data-view'))); ui.focusSel = '[data-action="v16-view"][data-view="' + el.getAttribute('data-view') + '"]'; render(); return true;
+      case 'v16-guide': commitWs(W.setGuide(ws(), !ws().prefs.guide)); ui.focusSel = '#guideSwitch'; render(); return true;
+      case 'v16-act': {
+        // a double click (second click of a pair) is ignored, so one gesture is one action
+        if (ev && ev.detail > 1) return true;
+        var op = el.getAttribute('data-op'), raw = el.getAttribute('data-v'), L = W.lesson(id);
+        var v = raw === null ? undefined : (L.kind === 'stack' || op === 'pick' ? +raw : raw);
+        p = W.act(prac(id), op, v, now());
+        setPrac(id, p); markPracticedIfOk(id, p);
+        var sel = '[data-action="v16-act"][data-op="' + op + '"]' + (raw === null ? '' : '[data-v="' + raw + '"]');
+        ui.focusSel = sel + ':not([disabled]), [data-action="v16-act"]:not([disabled])'; render(); return true;
+      }
+      case 'v16-check': p = W.check(prac(id)); setPrac(id, p); markPracticedIfOk(id, p); ui.focusSel = '.fb16'; render(); return true;
+      case 'v16-undo': setPrac(id, W.undo(prac(id), now())); ui.focusSel = '[data-action="v16-undo"]:not([disabled]), [data-action="v16-restart"]'; render(); return true;
+      case 'v16-restart': setPrac(id, W.restart(prac(id), now())); ui.focusSel = '[data-action="v16-restart"]'; render(); return true;
+      case 'v16-hint': ui.hintOpen = ui.hintOpen === id ? null : id; if (ui.hintOpen) setPrac(id, W.useHint(prac(id))); ui.focusSel = '[data-action="v16-hint"]'; render(); return true;
+      case 'v16-predict': setPrac(id, W.predict(prac(id), el.getAttribute('data-v'))); ui.focusSel = '[data-action="v16-predict"][data-v="' + el.getAttribute('data-v') + '"]'; render(); return true;
+      case 'v16-retry-save': if (trySave(state)) { ui.wsUnsaved = false; ui.memWs = null; } render(); return true;
+    }
+    return false;
+  }
+
   function handleV14(a, el) {
-    var id = (location.hash.split('/')[2] || ''), c, p, t, r;
+    var id = (location.hash.split('/')[2] || ''), c, t, r;
     switch (a) {
       case 'v14-subject': commitDemo(Object.assign(JSON.parse(JSON.stringify(demo())), { course: +el.getAttribute('data-ci') }));
         if (/^#\/path/.test(location.hash)) replaceHash('#/path/' + sidOf(+el.getAttribute('data-ci'))); else render();
         return true;
-      case 'v14-push': case 'v14-pop': p = prac(id); setPrac(id, a === 'v14-push' ? D.push(p, +el.getAttribute('data-n')) : D.pop(p)); render(); return true;
-      case 'v14-undo': c = P14.chapter(id); p = prac(id); setPrac(id, c.kind === 'queue' ? P14.undoQueue(p) : D.undo(p)); render(); return true;
-      case 'v14-enq': setPrac(id, P14.enqueue(prac(id), el.getAttribute('data-w'))); render(); return true;
-      case 'v14-deq': setPrac(id, P14.dequeue(prac(id))); render(); return true;
-      case 'v14-choose': p = Object.assign({}, prac(id)); p.choice = +el.getAttribute('data-i'); p.result = null; setPrac(id, p); ui.focusSel = '.option.chosen'; render(); return true;
-      case 'v14-check':
-        c = P14.chapter(id); p = prac(id);
-        if (c.kind === 'stack') p = D.checkPractice(0, p); else if (c.kind === 'table') p = D.checkPractice(1, p);
-        else if (c.kind === 'queue') p = P14.checkQueue(p);
-        else p = Object.assign({}, p, { result: { ok: p.choice === c.practice.answer, choice: p.choice } });
-        setPrac(id, p);
-        if (p.result.ok && !path().chapters[id].practiced) {
-          var d13 = c.legacy13 !== undefined ? D.markPracticed(demo(), c.legacy13) : null;
-          if (!savePath(P14.markPracticed(path(), id), d13)) v14().pending = { kind: 'practice', id: id, path: P14.markPracticed(path(), id), demo: d13, what: 'ผลฝึกสำเร็จ' };
-        }
-        render(); return true;
-      case 'v14-restart': c = P14.chapter(id); p = prac(id); setPrac(id, Object.assign(c.kind === 'stack' || c.kind === 'table' ? D.newPractice() : c.kind === 'queue' ? P14.newQueue() : { choice: null, result: null }, { hint: p.hint })); render(); return true;
-      case 'v14-hint': p = Object.assign({}, prac(id)); p.hint = !p.hint; setPrac(id, p); render(); return true;
-      case 'v14-test-pick': t = JSON.parse(JSON.stringify(testOf(id))); t.choice = +el.getAttribute('data-i'); v14().test[id] = t; ui.focusSel = '.option.chosen'; render(); return true;
+      case 'v14-test-pick': t = JSON.parse(JSON.stringify(testOf(id))); t.choice = +el.getAttribute('data-i'); setTest(id, t); ui.focusSel = '.option.chosen'; render(); return true;
       case 'v14-test-check': {
-        c = P14.chapter(id); t = testOf(id); r = P14.answerTest(t, id, t.choice); v14().test[id] = r.test;
+        c = P14.chapter(id); t = testOf(id); r = P14.answerTest(t, id, t.choice); r.test.startedAt = t.startedAt;
         if (r.outcome === 'wrong') savePath(P14.recordFail(path(), id, t.step, now()), c.legacy13 !== undefined ? D.logFail(demo(), c.legacy13, now()) : null); // V1.3 chapters keep their V1.3 test log too
         if (r.outcome === 'passed') {
           var before = D.display(demo()).levels[c.levelSkill === null ? 0 : c.levelSkill];
           var rec = P14.recordPass(path(), id, now());
           var d2 = c.levelSkill !== null ? D.earn(demo(), c.legacy13, now()) : null;
           var after = d2 ? D.display(d2).levels[c.levelSkill] : before;
-          v14().test[id] = P14.newTest();
           v14().lastPass = { id: id, first: rec.first, before: c.levelSkill === null ? null : before, after: c.levelSkill === null ? null : after };
           // the home page is updated (saved) before the success page is shown
-          if (savePath(rec.path, d2)) go('#/pass/' + id);
-          else { v14().pending = { kind: 'pass', id: id, path: rec.path, demo: d2, what: 'ผลสอบผ่านบท ' + c.short }; render(); }
-        } else { ui.focusSel = r.outcome === 'wrong' ? '[data-action="v14-test-retry"]' : 'h1'; render(); }
+          if (savePath(rec.path, d2)) { setTest(id, W.newTest(now())); go('#/pass/' + id); }
+          else { setTest(id, r.test); v14().pending = { kind: 'pass', id: id, path: rec.path, demo: d2, what: ['what.pass', { name: chTitle(id) }] }; render(); }
+        } else { setTest(id, r.test); ui.focusSel = r.outcome === 'wrong' ? '[data-action="v14-test-retry"]' : 'h1'; render(); }
         return true;
       }
-      case 'v14-test-retry': t = JSON.parse(JSON.stringify(testOf(id))); t.wrong = false; t.choice = null; v14().test[id] = t; render(); return true;
-      case 'v14-test-restart': v14().test[id] = P14.newTest(); render(); return true;
+      case 'v14-test-retry': t = JSON.parse(JSON.stringify(testOf(id))); t.wrong = false; t.choice = null; setTest(id, t); render(); return true;
+      case 'v14-test-restart': setTest(id, W.newTest(now())); render(); return true;
       case 'v14-retry-save': {
         var pend = v14().pending;
         if (pend && savePath(pend.path, pend.demo)) {
           v14().pending = null;
-          if (pend.kind === 'pass') go('#/pass/' + pend.id); else render();
+          if (pend.kind === 'pass') { setTest(pend.id, W.newTest(now())); go('#/pass/' + pend.id); } else render();
         } else render();
         return true;
       }
@@ -1066,8 +1352,10 @@
       case 'v14-reset-subject-yes': {
         var sid = el.getAttribute('data-sid'); ui.confirm = null;
         savePath(P14.resetSubject(path(), sid, now()));
-        // practice and test screens of the cleared subject start fresh; the other subject keeps its in-progress screens
-        P14.subject(sid).chapters.forEach(function (x) { delete v14().practice[x]; delete v14().test[x]; });
+        // practice and test screens of the cleared subject start fresh; display settings and the other subject stay
+        var w2 = JSON.parse(JSON.stringify(ws()));
+        P14.subject(sid).chapters.forEach(function (x) { delete w2.practice[x]; delete w2.tests[x]; });
+        commitWs(w2);
         if (sid === 'sec') { v14().code = {}; v14().res = {}; v14().hints = {}; }
         render(); return true;
       }
@@ -1081,9 +1369,16 @@
   document.addEventListener('change', function (ev) {
     if (ev.target && ev.target.id === 'pgEditor' && state) { var cid = ev.target.getAttribute('data-cid'); savePath(P14.saveCode(path(), cid, ev.target.value, now())); }
   });
+  // elapsed-time labels tick without re-rendering (and without touching any saved time)
+  setInterval(function () {
+    document.querySelectorAll('[data-since]').forEach(function (el) {
+      var t0 = Date.parse(el.getAttribute('data-since')); if (isNaN(t0)) return;
+      el.textContent = tr(el.getAttribute('data-key'), { t: fmtMs(Date.now() - t0) });
+    });
+  }, 1000);
 
   function handleV13(a, el) {
-    var d = demo(), ci, p, t, r;
+    var d = demo();
     switch (a) {
       case 'v13-back': goBack(); return true;
       case 'v13-assess-new': commitDemo(D.startDraft(d, now())); go('#/quiz/0'); return true;
@@ -1098,9 +1393,6 @@
         else { var nx = d.assessment.draft.step + 1; commitDemo(D.setStep(d, nx)); go('#/quiz/' + nx); }
         return true;
       case 'v13-quiz-cancel': commitDemo(D.cancelDraft(d)); go('#/home'); return true;
-      case 'v13-guide':
-        commitDemo(Object.assign(JSON.parse(JSON.stringify(d)), { prefs: Object.assign({}, d.prefs, { guide: !d.prefs.guide }) }));
-        ui.focusSel = '#guideSwitch'; render(); return true;
     }
     return false;
   }
@@ -1111,20 +1403,20 @@
     if (!el.matches || !el.matches('details[data-pref]') || !state || !el.isConnected) return;
     var d = JSON.parse(JSON.stringify(demo()));
     if (el.getAttribute('data-pref') === 'criteria') d.prefs.criteria = el.open;
-    else d.prefs.extra[+el.getAttribute('data-ci')] = el.open;
+    else { d.prefs.extra = d.prefs.extra || [false, false]; d.prefs.extra[+el.getAttribute('data-ci')] = el.open; }
     commitDemo(d);
   }, true);
-
   /* ---------------- events ---------------- */
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-action]');
     if (!b || b.disabled) return;
+    if (handleV16(b.getAttribute('data-action'), b, ev)) return;
     if (handleV14(b.getAttribute('data-action'), b)) return;
     if (handleV13(b.getAttribute('data-action'), b)) return;
     var a = b.getAttribute('data-action'), lid = b.getAttribute('data-lesson'), id = b.getAttribute('data-id');
     var L = lid ? E.getLesson(lid) : null;
     switch (a) {
-      case 'useprofile': store.setActiveProfile(id); ui.v13 = {}; ui.routeChanged = true; go('#/home'); break;
+      case 'useprofile': store.setActiveProfile(id); ui.v13 = {}; ui.hintOpen = null; ui.wsUnsaved = false; ui.memWs = null; ui.routeChanged = true; go('#/home'); break;
       case 'delprofile': ui.confirm = { type: 'delprofile', id: id }; render(); break;
       case 'delprofile-yes':
         store.remove(id); store.saveProfiles(store.listProfiles().filter(function (p) { return p.id !== id; }));
@@ -1217,7 +1509,7 @@
     var f = ev.target; ev.preventDefault();
     if (f.id === 'newProfile') {
       var name = $('#pname').value.trim().slice(0, 40); if (!name) return;
-      createProfile(name); ui.v13 = {}; ui.routeChanged = true; go('#/home');
+      createProfile(name); ui.v13 = {}; ui.hintOpen = null; ui.wsUnsaved = false; ui.memWs = null; ui.routeChanged = true; go('#/home');
     } else if (f.id === 'tutorForm') {
       var txt = $('#tutorText').value.trim(); if (!txt) return;
       tutorTurn(f.getAttribute('data-lesson'), { type: 'text', text: txt }, txt);

@@ -1,11 +1,11 @@
 {
   "name": "codeleaf-workspace-v1",
-  "version": "1.4.0",
+  "version": "1.6.0",
   "private": true,
-  "description": "CodeLeaf Workspace Demo V1.4 - learning path demo (static, no server dependencies)",
+  "description": "CodeLeaf Workspace Demo V1.6 - dual scenario learning path demo (static, no server dependencies)",
   "scripts": {
-    "test": "node --test tests/unit.test.js tests/demo13.test.js tests/path14.test.js",
-    "test:e2e": "node tests/e2e14.js test-results-14 && node tests/e2e.js test-results",
+    "test": "node --test tests/unit.test.js tests/demo13.test.js tests/path14.test.js tests/ws16.test.js",
+    "test:e2e": "node tests/e2e16.js test-results-16 && node tests/e2e14.js test-results-14 && node tests/e2e.js test-results",
     "serve": "node tests/serve.js"
   },
   "devDependencies": {

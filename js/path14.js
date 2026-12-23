@@ -324,51 +324,52 @@
   function check(cid, code) {
     var x = challenge(cid), cfg = CHECKERS[x.c.checker];
     var exs = findExecuteLines(code);
-    var notRun = function (msg) {
-      return { status: 'not_run', summary: msg, plain: msg, static: [], tests: cfg.cases.map(function (c) { return { name: c.label, status: 'not_run', expected: c.expect + ' แถว', actual: '—' }; }) };
+    var notRun = function (msg, key, params) {
+      return { status: 'not_run', summary: msg, plain: msg, plainKey: key, plainParams: params || {}, static: [], tests: cfg.cases.map(function (c, i) { return { name: c.label, k: 'case.' + x.c.checker + '.' + i, status: 'not_run', expected: c.expect + ' แถว', actual: '—', n: c.expect, got: null }; }) };
     };
-    if (!exs.length) return notRun('ไม่พบบรรทัด cur.execute(...) ในโค้ด');
-    if (exs.length > 1) return notRun('พบ cur.execute(...) มากกว่าหนึ่งบรรทัด ตัวตรวจของ Demo อ่านได้ทีละบรรทัด');
+    if (!exs.length) return notRun('ไม่พบบรรทัด cur.execute(...) ในโค้ด', 'nr.none');
+    if (exs.length > 1) return notRun('พบ cur.execute(...) มากกว่าหนึ่งบรรทัด ตัวตรวจของ Demo อ่านได้ทีละบรรทัด', 'nr.many');
     var a = parseExecute(exs[0].text);
-    if (!a) return notRun('บรรทัด ' + exs[0].line + ' อยู่นอกรูปแบบที่ตัวตรวจรองรับ');
+    if (!a) return notRun('บรรทัด ' + exs[0].line + ' อยู่นอกรูปแบบที่ตัวตรวจรองรับ', 'nr.format', { line: exs[0].line });
     var normQ = a.query.replace(/\s+/g, ' ').trim();
     var argsOk = !!a.args && a.args.length === cfg.vars.length && a.args.every(function (v, i) { return v === cfg.vars[i]; });
     var countOk = !!a.args && a.args.length === a.holes;
     var stat = [
-      { name: 'ไม่ต่อข้อความผู้ใช้เข้ากับคำสั่ง (+, f-string, %, format)', ok: !a.concat },
-      { name: 'ใช้ ? เป็นช่องสำหรับข้อมูล ' + cfg.vars.length + ' ช่อง', ok: a.holes === cfg.vars.length },
-      { name: 'จำนวนข้อมูลที่ส่งเท่ากับจำนวนช่อง ?', ok: countOk },
-      { name: 'ส่ง ' + cfg.vars.join(', ') + ' แยกเป็น tuple ตามลำดับช่อง', ok: argsOk },
-      { name: 'คำสั่งยังค้นหาลูกค้าตามเงื่อนไขเดิม', ok: cfg.intent.test(normQ) || (a.concat && /^SELECT \* FROM customers WHERE name = /i.test(normQ)) }
+      { name: 'ไม่ต่อข้อความผู้ใช้เข้ากับคำสั่ง (+, f-string, %, format)', k: 'st.noConcat', ok: !a.concat },
+      { name: 'ใช้ ? เป็นช่องสำหรับข้อมูล ' + cfg.vars.length + ' ช่อง', k: 'st.holes', p: { n: cfg.vars.length }, ok: a.holes === cfg.vars.length },
+      { name: 'จำนวนข้อมูลที่ส่งเท่ากับจำนวนช่อง ?', k: 'st.count', ok: countOk },
+      { name: 'ส่ง ' + cfg.vars.join(', ') + ' แยกเป็น tuple ตามลำดับช่อง', k: 'st.args', p: { vars: cfg.vars.join(', ') }, ok: argsOk },
+      { name: 'คำสั่งยังค้นหาลูกค้าตามเงื่อนไขเดิม', k: 'st.intent', ok: cfg.intent.test(normQ) || (a.concat && /^SELECT \* FROM customers WHERE name = /i.test(normQ)) }
     ];
     var flow = cfg.flow ? dataFlow(code, false) : null;
-    if (flow) stat.push({ name: 'ข้อมูลไหลจาก input ถึงคำสั่งครบทุกชั้น (name → clean → keyword)', ok: flow.complete });
+    if (flow) stat.push({ name: 'ข้อมูลไหลจาก input ถึงคำสั่งครบทุกชั้น (name → clean → keyword)', k: 'st.flow', ok: flow.complete });
     var safe = stat.every(function (s) { return s.ok; });
     if (flow) flow.safe = safe;
     var cols = whereCols(normQ);
-    var tests = cfg.cases.map(function (c) {
+    var tests = cfg.cases.map(function (c, ci) {
       var rows;
       if (safe) rows = rowsFor(c.input, cols, CUSTOMERS);
       else if (a.concat) rows = unsafeRows(c.input, cfg.cols, CUSTOMERS);
       else if (a.args && a.holes && a.args.length === a.holes) rows = rowsFor(a.args.map(function (v) { var k = cfg.vars.indexOf(v); return k >= 0 ? c.input[k] : '?'; }), cols, CUSTOMERS);
-      if (!rows) return { name: c.label, status: 'not_run', expected: c.expect + ' แถว', actual: '—', explain: 'ยังจำลองไม่ได้ เพราะจำนวนข้อมูลไม่ตรงกับช่อง' };
+      if (!rows) return { name: c.label, k: 'case.' + x.c.checker + '.' + ci, status: 'not_run', expected: c.expect + ' แถว', actual: '—', n: c.expect, got: null, explain: 'ยังจำลองไม่ได้ เพราะจำนวนข้อมูลไม่ตรงกับช่อง', ek: 'ex.cannot' };
       var ok = rows.length === c.expect;
-      return { name: c.label, status: ok ? 'passed' : 'failed', expected: c.expect + ' แถว', actual: rows.length + ' แถว',
+      return { name: c.label, k: 'case.' + x.c.checker + '.' + ci, status: ok ? 'passed' : 'failed', expected: c.expect + ' แถว', actual: rows.length + ' แถว', n: c.expect, got: rows.length,
+        ek: ok ? (c.expect === 0 ? 'ex.okLeak' : 'ex.okFind') : (c.expect === 0 ? 'ex.leak' : 'ex.noFind'),
         explain: ok ? (c.expect === 0 ? 'ข้อความทั้งก้อนถูกมองเป็นค่า จึงไม่พบใคร' : 'ค้นหาข้อมูลปกติได้ถูกต้อง') : (c.expect === 0 ? 'ข้อความของผู้ใช้กลายเป็นส่วนหนึ่งของคำสั่ง ข้อมูลทุกแถวจึงรั่ว' : 'ค้นหาข้อมูลปกติไม่เจอ ลองตรวจลำดับข้อมูลที่ส่ง') };
     });
     var run = tests.filter(function (t) { return t.status !== 'not_run'; });
     var behaviourOk = run.length === tests.length && run.every(function (t) { return t.status === 'passed'; });
     var status = safe && behaviourOk ? 'passed' : 'failed'; // the code was read, so the result is a judgement (possibly partial)
     // a short message the learner can act on, before the technical detail
-    var plain;
-    if (status === 'passed') plain = 'ผ่านแล้ว ข้อมูลของผู้ใช้ถูกส่งแยกจากคำสั่ง';
-    else if (a.concat) plain = 'ยังนำข้อความของผู้ใช้ไปต่อเป็นคำสั่งอยู่ ลองเว้นช่องด้วย ? แล้วส่งค่าแยก';
-    else if (!countOk) plain = 'จำนวนข้อมูลที่ส่งมายังไม่ตรงกับช่องที่ต้องกรอก';
-    else if (!argsOk) plain = 'ส่งข้อมูลครบแล้ว แต่ยังไม่ตรงตัวแปรหรือลำดับของช่อง';
-    else if (flow && !flow.complete) plain = 'เส้นทางข้อมูลจาก input ถึงคำสั่งเปลี่ยนไป ลองแก้เฉพาะบรรทัดคำสั่งในฟังก์ชัน';
-    else plain = 'ยังไม่ผ่าน ลองดูรายละเอียดผลตรวจด้านล่าง';
+    var plain, plainKey;
+    if (status === 'passed') { plain = 'ผ่านแล้ว ข้อมูลของผู้ใช้ถูกส่งแยกจากคำสั่ง'; plainKey = 'plain.passed'; }
+    else if (a.concat) { plain = 'ยังนำข้อความของผู้ใช้ไปต่อเป็นคำสั่งอยู่ ลองเว้นช่องด้วย ? แล้วส่งค่าแยก'; plainKey = 'plain.concat'; }
+    else if (!countOk) { plain = 'จำนวนข้อมูลที่ส่งมายังไม่ตรงกับช่องที่ต้องกรอก'; plainKey = 'plain.count'; }
+    else if (!argsOk) { plain = 'ส่งข้อมูลครบแล้ว แต่ยังไม่ตรงตัวแปรหรือลำดับของช่อง'; plainKey = 'plain.args'; }
+    else if (flow && !flow.complete) { plain = 'เส้นทางข้อมูลจาก input ถึงคำสั่งเปลี่ยนไป ลองแก้เฉพาะบรรทัดคำสั่งในฟังก์ชัน'; plainKey = 'plain.flow'; }
+    else { plain = 'ยังไม่ผ่าน ลองดูรายละเอียดผลตรวจด้านล่าง'; plainKey = 'plain.other'; }
     var passedCases = run.filter(function (t) { return t.status === 'passed'; }).length;
-    return { status: status, plain: plain, static: stat, tests: tests, flow: flow, line: exs[0].line,
+    return { status: status, plain: plain, plainKey: plainKey, plainParams: {}, static: stat, tests: tests, flow: flow, line: exs[0].line,
       staticOk: safe, behaviourOk: behaviourOk, summary: 'Static ' + stat.filter(function (s) { return s.ok; }).length + '/' + stat.length + ' · Behavioral ' + passedCases + '/' + tests.length };
   }
 
