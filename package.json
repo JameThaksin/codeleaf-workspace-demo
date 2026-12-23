@@ -1,0 +1,14 @@
+{
+  "name": "codeleaf-workspace-v1",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CodeLeaf Adaptive Learning Workspace V1 - Local Demo (static, no server dependencies)",
+  "scripts": {
+    "test": "node --test tests/unit.test.js",
+    "test:e2e": "node tests/e2e.js test-results/screenshots",
+    "serve": "node tests/serve.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
