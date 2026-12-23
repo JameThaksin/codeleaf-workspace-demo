@@ -1,9 +1,14 @@
-# CodeLeaf Workspace — Demo V1.3 (CL-WS-DEMO-1.3)
+# CodeLeaf Workspace — Demo V1.4 (CL-WS-DEMO-1.4)
 
-หน้าแรกเป็นโปรไฟล์ทักษะตามต้นแบบ V1.3 (กราฟ 5 ด้าน, ประเมินพื้นฐาน 5 ข้อ, บทฝึก Stack และฐานข้อมูล, ทดสอบเลื่อนระดับ)
-บทเรียนเต็มของ V1 (Tutor, Playground, งาน, บันทึก, ความก้าวหน้า, สลับโปรไฟล์) อยู่ในเมนูวงกลมมุมขวาบน
+หน้าแรกเป็นโปรไฟล์ทักษะตามต้นแบบ V1.3 (กราฟ 5 ด้าน, ประเมินพื้นฐาน 5 ข้อ) และ V1.4 เพิ่มเส้นทางเรียน:
+Data Structure (Array → Stack → Queue) และ Secure Coding (ตารางสมาชิก → SQL เบื้องต้น → แยกข้อมูลจากคำสั่ง → Playground Tier 1 / Unit 1)
+พร้อมการปลดล็อก จุดเรียนต่อ การบันทึกความก้าวหน้าแยกตามโปรไฟล์ และ Playground แบบจำลองในเบราว์เซอร์
+(ไม่รันโค้ดบนเครื่องแม่ข่าย) บทเรียนเต็มของ V1 (Tutor, Playground เดิม, งาน, บันทึก, สลับโปรไฟล์) อยู่ในเมนูวงกลมมุมขวาบน
+
+ตัวเลือกสำหรับทดสอบ V1.4: `?saveFail=1` จำลองบันทึกไม่สำเร็จ 1 ครั้ง, `?checkerFail=1` จำลองตัวตรวจ Playground ขัดข้อง 1 ครั้ง
 
 ## ประวัติ
+- V1.4 (CL-WS-DEMO-1.4): เส้นทางเรียน การปลดล็อก การเรียนต่อ และทางเข้า Playground (`js/path14.js`)
 - V1.3 (CL-WS-DEMO-1.3): ปรับหน้าจอและปฏิสัมพันธ์ตาม `tests/fixtures/CodeLeaf_Workspace_UX_V1_3.html`
 - V1.0 (CL-WS-V1): Adaptive Learning Workspace MVP
 
@@ -30,7 +35,8 @@
 
 | คำสั่ง | สิ่งที่ต้องมี | ทดสอบอะไร |
 |---|---|---|
-| `node --test tests/unit.test.js tests/demo13.test.js` | Node.js 18+ | engine V1 (21) + Demo V1.3 (11) |
+| `npm test` | Node.js 18+ | engine V1 (21) + Demo V1.3 (11) + Learning path V1.4 (14) |
+| `node tests/e2e14.js test-results-14 [baseUrl]` | Playwright | A01–A10 + R14 (ใส่ baseUrl เพื่อทดสอบเว็บที่ deploy แล้ว) |
 | `node tests/e2e.js test-results` | `npm i -D playwright` และ `npx playwright install chromium` (หรือกำหนด `CHROME_PATH`) | T01–T10 + R01, ภาพหน้าจอ และภาพเทียบต้นแบบใน `test-results/compare` |
 
 ## โครงสร้าง

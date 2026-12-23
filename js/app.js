@@ -5,13 +5,16 @@
  */
 (function () {
   'use strict';
-  var C = window.CLContent, E = window.CLEngine, D = window.CLDemo13, P = window.CLPractice, T = window.CLTutor, S = window.CLStorage;
+  var C = window.CLContent, E = window.CLEngine, D = window.CLDemo13, P14 = window.CLPath14, P = window.CLPractice, T = window.CLTutor, S = window.CLStorage;
 
   var store = S.LocalStore();
   var params = new URLSearchParams(location.search);
   var provider = T.DemoProvider({ failOnce: params.get('tutorError') === '1' });
   var state = null;
   var ui = { stepView: {}, feedback: null, tutorError: null, hintsShown: {}, confirm: null, editNote: null, playground: {} };
+  // test hooks for the demo: ?saveFail=N fails the next N saves, ?checkerFail=N makes the Playground checker fail N times
+  ui.saveFail = Math.max(0, parseInt(params.get('saveFail') || '0', 10) || 0);
+  ui.checkerFail = Math.max(0, parseInt(params.get('checkerFail') || '0', 10) || 0);
 
   /* ---------------- helpers ---------------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -37,6 +40,8 @@
     if (state) {
       var d = D.ensure(state.demo13);
       if (d !== state.demo13) { state.demo13 = d; store.save(state.profile.id, state); }
+      var p14 = P14.ensure(state.path14, state.demo13, now());
+      if (p14 !== state.path14) { state.path14 = p14; try { store.save(state.profile.id, state); } catch (e) { /* kept in memory; shown as unsaved on the next save */ } }
     }
   }
 
@@ -46,6 +51,7 @@
     var list = store.listProfiles(); list.push({ id: id, name: name, createdAt: now() }); store.saveProfiles(list);
     var s = E.newState({ id: id, name: name }, now());
     s.demo13 = D.newDemo();
+    s.path14 = P14.newPath();
     store.save(id, s); store.setActiveProfile(id);
     return s;
   }
@@ -69,7 +75,7 @@
     var p = parts[0] || 'home';
     if (p === 'home') return 0;
     if (p === 'quiz') return 2;
-    if (/^(courses|learn|test|pass)$/.test(p)) return 1;
+    if (/^(courses|learn|test|pass|path|pg|summary)$/.test(p)) return 1;
     return -1;
   }
 
@@ -83,7 +89,9 @@
     av.setAttribute('aria-label', 'เมนูเพิ่มเติม · โปรไฟล์ ' + (state ? state.profile.name : ''));
     var menu = $('#moreMenu');
     menu.innerHTML = '<p class="menu-who">โปรไฟล์จำลอง: <strong>' + esc(state ? state.profile.name : '-') + '</strong></p>' +
-      '<a href="#/overview">เรียนต่อ (บทเรียนเต็ม)</a>' +
+      '<a href="#/path/' + (state ? curSid() : 'ds') + '">เส้นทางเรียน <small>บทเรียน การปลดล็อก และจุดเรียนต่อ</small></a>' +
+      '<a href="#/pg/' + (state ? pgMenuTarget() : 't1-u1-c1') + '">Playground <small>Tier 1 / Unit 1 · โหมดจำลอง</small></a><a href="#/summary">ผลรวมการเรียน</a>' +
+      '<a href="#/overview">บทเรียนเต็มจาก V1</a>' +
       C.COURSES.map(function (c) { return '<a href="#/course/' + esc(c.id) + '">บทเรียนเต็ม: ' + esc(c.title) + ' <small>Tutor และ Playground</small></a>'; }).join('') +
       '<a href="#/tasks">งาน</a><a href="#/notes">บันทึก</a><a href="#/progress">ความก้าวหน้าบทเรียนเต็ม</a><a href="#/welcome">สลับหรือเพิ่มโปรไฟล์</a>';
   }
@@ -111,11 +119,14 @@
     try {
       switch (parts[0]) {
         case 'welcome': html = viewWelcome(); break;
-        case 'courses': html = focusPage(v13Courses()); break;
+        case 'courses': replaceHash('#/path/' + curSid()); html = null; break;
+        case 'path': html = widePage(v14Path(parts[1])); break;
+        case 'summary': html = widePage(v14Summary()); break;
+        case 'pg': html = widePage(v14Playground(parts[1]), 'pg-page'); break;
         case 'quiz': html = v13Quiz(parts[1]); break;
-        case 'learn': html = focusPage(v13Learn(parts[1])); break;
-        case 'test': html = focusPage(v13Test(parts[1])); break;
-        case 'pass': html = focusPage(v13Pass(parts[1])); break;
+        case 'learn': html = focusPage(v14Learn(parts[1])); break;
+        case 'test': html = focusPage(v14Test(parts[1])); break;
+        case 'pass': html = focusPage(v14Pass(parts[1])); break;
         case 'overview': html = viewHome(); break;
         case 'course': html = viewCourse(parts[1]); break;
         case 'lesson': html = viewLesson(parts[1], parts[2] || 'guided'); break;
@@ -129,7 +140,7 @@
       html = '<div class="card"><h1>เปิดหน้านี้ไม่ได้</h1><p class="muted">' + esc(err.message) + '</p><a class="btn" href="#/home">กลับหน้าโปรไฟล์ทักษะ</a></div>';
     }
     if (html === null) return; // the view redirected
-    main.innerHTML = html + '<p class="demo-foot">CodeLeaf Workspace Demo V1.3 · ข้อมูลจำลองเก็บในเบราว์เซอร์นี้ ไม่ใช่ผลรับรองจริง</p>';
+    main.innerHTML = html + '<p class="demo-foot">CodeLeaf Workspace Demo V1.4 · ข้อมูลจำลองเก็บในเบราว์เซอร์นี้ แยกตามโปรไฟล์ ไม่ใช่ผลรับรองจริง</p>';
     afterRender(parts);
   }
 
@@ -561,6 +572,8 @@
   function b(label, action, cls, extra) { return '<button type="button" class="' + (cls || '') + '" data-action="' + action + '"' + (extra || '') + '>' + label + '</button>'; }
   function backBtn() { return b('<span aria-hidden="true">←</span> ย้อนกลับ', 'v13-back', 'text back-btn'); }
   function focusPage(inner) { return inner === null ? null : '<div class="focus v13">' + backBtn() + '<section class="panel">' + inner + '</section></div>'; }
+  function widePage(inner, cls) { return inner === null ? null : '<div class="wide v13 ' + (cls || '') + '">' + backBtn() + '<section class="panel">' + inner + '</section></div>'; }
+  function pgMenuTarget() { var n = P14.nextStep(state.path14, 'sec'); return n.type === 'challenge' ? n.id : 't1-u1-c1'; }
 
   var ART = '<svg class="art" viewBox="0 0 380 240" fill="none" aria-hidden="true" focusable="false"><defs><pattern id="g" width="80" height="40" patternUnits="userSpaceOnUse"><path d="M0 20L40 0L80 20L40 40Z" stroke="#a3ffd2" stroke-opacity=".16"/></pattern></defs><rect width="380" height="240" fill="url(#g)"/>' +
     [0, 1, 2].map(function (i) { return '<g transform="translate(0 ' + (-36 * i) + ')"><path d="M86 160L190 108L294 160V174L190 226L86 174Z" fill="' + ['#097c5b', '#10a677', '#80cd84'][i] + '" stroke="#b4ffcb"/><path d="M86 160L190 108L294 160L190 212Z" fill="' + ['#0b9267', '#38c591', '#b1f697'][i] + '" stroke="#cdffcb"/></g>'; }).join('') +
@@ -568,51 +581,6 @@
   function icon(i) {
     return '<span class="tile" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">' +
       (i ? '<path d="M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6Z M8 11L11 14L16 9"/>' : '<path d="M2 7L12 2L22 7L12 12Z M2 12L12 17L22 12 M2 17L12 22L22 17"/>') + '</svg></span>';
-  }
-
-  function courseCards() {
-    var d = demo();
-    return '<div class="course-list" role="group" aria-label="เลือกวิชา">' + D.COURSES.map(function (c, i) {
-      var sel = d.course === i;
-      return '<button type="button" class="course' + (sel ? ' selected' : '') + '" data-action="v13-course" data-ci="' + i + '" aria-pressed="' + sel + '">' + icon(i) +
-        '<span>' + esc(c.name) + '<small>' + esc(c.topic) + (d.practiced[i] ? ' · ฝึกแล้ว' : '') + '</small></span><span class="tick" aria-hidden="true">' + (sel ? '✓' : '') + '</span></button>';
-    }).join('') + '</div>';
-  }
-
-  function heroActions(ci) {
-    var c = D.COURSES[ci];
-    return '<div class="actions"><a class="btn-link solid" href="#/learn/' + c.id + '">เริ่มเรียน</a><a class="btn-link outline" href="#/test/' + c.id + '">' + (demo().earned[ci] ? 'ทดสอบซ้ำ' : 'ทดสอบเลื่อนระดับ') + '</a></div>';
-  }
-
-  function v13Home() {
-    var d = demo(), ci = d.course, c = D.COURSES[ci], disp = D.display(d), v = disp.levels[c.skill];
-    var done = D.practicedCount(d);
-    var rows = D.SKILLS.map(function (name, i) {
-      var lv = disp.levels[i];
-      return '<div class="line"><b>' + esc(name) + '</b><div class="bars" role="img" aria-label="' + esc(name + ' ' + levelLabel(lv)) + '">' +
-        (lv === null ? '' : [1, 2, 3, 4].map(function (x) { return '<i class="' + (x <= lv ? 'on' : '') + '"></i>'; }).join('')) +
-        '</div><span class="level' + (lv === null ? ' muted' : '') + '">' + esc(levelLabel(lv)) + '</span></div>';
-    }).join('');
-    var tag = disp.sample ? '<span class="tag sample">ข้อมูลตัวอย่าง</span>' : '<span class="tag">' + (disp.assessed ? 'ผลเบื้องต้น' : 'ผลจากการทดสอบ') + '</span>';
-    var note = disp.sample ? '<p class="note">กราฟนี้เป็นข้อมูลตัวอย่างเพื่อสาธิต กด “ประเมินใหม่” เพื่อดูระดับของคุณเอง</p>' :
-      (!disp.assessed ? '<p class="note">ยังไม่ได้ทำแบบประเมินพื้นฐาน ด้านที่ไม่มีผลจะแสดง “ยังไม่ประเมิน”</p>' : '');
-    var draftNote = d.assessment.draft ? '<p class="note">มีแบบประเมินรอบใหม่ที่ยังทำไม่เสร็จ <a href="#/quiz/' + d.assessment.draft.step + '">ทำต่อ</a> · ผลที่แสดงยังเป็นผลเดิม</p>' : '';
-    return '<div class="v13">' + (navHist.length > 1 ? backBtn() : '') +
-      '<div class="row"><h1>โปรไฟล์ทักษะ</h1>' + b('ประเมินใหม่', 'v13-assess-new') + '</div>' +
-      '<section class="hero" aria-labelledby="heroTitle">' + ART + '<article><small>' + esc(c.name) + ' &nbsp;/&nbsp; ' + esc(v === null ? 'ยังไม่ประเมิน' : 'Level ' + v + ' · ' + D.LEVEL_NAMES[v]) + (disp.sample ? ' (ตัวอย่าง)' : '') + '</small>' +
-      '<h2 id="heroTitle">' + esc(c.topic) + '</h2><p>' + esc(c.teaser) + '</p>' + heroActions(ci) + '</article></section>' +
-      '<div class="grid"><section class="panel" aria-labelledby="lvTitle"><div class="row"><h2 id="lvTitle">ระดับทักษะของคุณ</h2>' + tag + '</div>' +
-      '<p class="sub" style="margin:5px 0 18px">ระดับ 0–4 · ยิ่งแถบยาว ระดับยิ่งสูง</p>' + note + draftNote + rows +
-      '<details' + (d.prefs.criteria ? ' open' : '') + ' data-pref="criteria"><summary>ดูเกณฑ์การประเมิน</summary><p>แบบทดสอบสั้นแนะนำจุดเริ่มต้นรายด้าน ตอบถูกเริ่มที่ L1 ตอบผิดเริ่มที่ L0 เลือก “ยังไม่รู้” จะยังไม่จัดระดับ ทดสอบผ่านสองข้อในวิชาที่เลือกจะได้ L2 เฉพาะทักษะของวิชานั้น (Stack → โครงสร้างข้อมูล, ฐานข้อมูล → ฐานข้อมูลและ SQL) ระดับ L3–L4 ยังไม่มีแบบวัดใน Demo</p></details></section>' +
-      '<section class="panel" aria-labelledby="pathTitle"><h2 id="pathTitle">เส้นทางการเรียน</h2><p class="sub space">เลือกวิชาเพื่อเปลี่ยนบทเรียนแนะนำ</p>' + courseCards() +
-      '<div style="margin-top:22px" class="row"><b>บทที่ฝึกสำเร็จ</b><b>' + done + ' / 2</b></div><div class="track" role="progressbar" aria-label="บทที่ฝึกสำเร็จ" aria-valuemin="0" aria-valuemax="2" aria-valuenow="' + done + '"><div style="width:' + done * 50 + '%"></div></div>' +
-      '<a class="btn-link full" href="#/courses">ดูบทเรียนทั้งหมด</a></section></div></div>';
-  }
-
-  function v13Courses() {
-    var d = demo(), c = D.COURSES[d.course];
-    return '<h2>เลือกบทเรียน</h2>' + courseCards() + '<h1>' + esc(c.topic) + '</h1><p>' + esc(c.summary) + '</p>' + heroActions(d.course) +
-      '<p class="more-link"><a href="#/course/' + c.id + '">ดูบทเรียนเต็มของ ' + esc(c.name) + ' (Tutor และ Playground)</a></p>';
   }
 
   /* ---------- assessment ---------- */
@@ -670,71 +638,454 @@
     if (ci) return r.choice === 0 ? 'ยังไม่ถูก คอลัมน์เก็บข้อมูลชนิดเดียวกันของทุกคน เช่น ชื่อ สมาชิกใหม่หนึ่งคนควรเป็นหนึ่งแถว' : 'ยังไม่ถูก ลองนึกถึงสมาชิกหนึ่งคน ข้อมูลของเขาควรอยู่ด้วยกันในแถวเดียว';
     return 'ยังไม่ถูก ตอนนี้กองเป็น [' + (r.pile.join(', ') || 'ว่าง') + '] แต่โจทย์ต้องการ [1, 3] ลองดูว่าใบไหนอยู่บนสุด';
   }
-  function v13Learn(id) {
-    var ci = courseIndex(id);
-    if (ci < 0) throw new Error('ไม่พบบทเรียน');
+  /* ================= Demo V1.4: learning path, unlock, continue point, Playground ================= */
+  var SUBJ = ['ds', 'sec'];
+  function path() { return state.path14; }
+  function sidOf(ci) { return SUBJ[ci] || 'ds'; }
+  function curSid() { return sidOf(demo().course); }
+  function v14() { ui.v13.v14 = ui.v13.v14 || { practice: {}, test: {}, code: {}, res: {}, hints: {} }; return ui.v13.v14; }
+  function chipOf(st) {
+    return { passed: ['ผ่านบทแล้ว', 'ok'], practiced: ['ฝึกสำเร็จ ยังไม่สอบ', 'mid'], open: ['พร้อมเรียน', ''], tried: ['กำลังทำ', 'mid'], locked: ['ล็อกอยู่', 'lock'] }[st] || [st, ''];
+  }
+  function chip(st, text) { var c = chipOf(st); return '<span class="chip14 ' + c[1] + '">' + esc(text || c[0]) + '</span>'; }
+  function chTitle(id) { var c = P14.chapter(id); return c.short; }
+  function nextLabel(n) {
+    if (n.type === 'chapter') return 'เรียนต่อเรื่อง ' + chTitle(n.id);
+    if (n.type === 'challenge') { var x = P14.challenge(n.id); return 'เข้าสู่ Playground: ข้อ ' + x.c.no + ' ' + x.c.title; }
+    return 'ดูผลรวม';
+  }
+  function nextHref(n) { return n.type === 'chapter' ? '#/learn/' + n.id : n.type === 'challenge' ? '#/pg/' + n.id : '#/summary'; }
+  function fmtMs(ms) { var s = Math.round((ms || 0) / 1000); return s < 60 ? s + ' วินาที' : Math.floor(s / 60) + ' นาที ' + (s % 60) + ' วินาที'; }
+
+  // Saving is checked by reading the profile back. A failed save keeps the result on screen and does not unlock anything.
+  function savePath(nextPath, nextDemo) {
+    var s = JSON.parse(JSON.stringify(state));
+    s.path14 = nextPath; if (nextDemo) s.demo13 = nextDemo;
+    if (ui.saveFail > 0) { ui.saveFail--; return false; }
+    try {
+      store.save(s.profile.id, s);
+      var back = store.load(s.profile.id);
+      if (!back || JSON.stringify(back.path14) !== JSON.stringify(nextPath)) return false;
+    } catch (e) { return false; }
+    state = s; return true;
+  }
+  function saveBanner() {
+    var pend = v14().pending;
+    if (!pend) return '';
+    return '<div class="feedback wrong" role="alert"><b>ยังไม่บันทึกผล</b> ' + esc(pend.what) + ' ยังอยู่ในหน้านี้ และยังไม่ปลดล็อกขั้นถัดไป' +
+      '<div class="actions">' + b('ลองบันทึกอีกครั้ง', 'v14-retry-save', 'solid') + '</div></div>';
+  }
+
+  function courseCards() {
+    var d = demo(), p = path();
+    return '<div class="course-list" role="group" aria-label="เลือกวิชา">' + P14.SUBJECTS.map(function (sub, i) {
+      var sel = d.course === i, n = P14.counts(p, sub.id);
+      return '<button type="button" class="course' + (sel ? ' selected' : '') + '" data-action="v14-subject" data-ci="' + i + '" aria-pressed="' + sel + '">' + icon(i) +
+        '<span>' + esc(sub.name) + '<small>ผ่านบทแล้ว ' + n.passed + ' / ' + n.total + '</small></span><span class="tick" aria-hidden="true">' + (sel ? '✓' : '') + '</span></button>';
+    }).join('') + '</div>';
+  }
+
+  function heroFor(sid) {
+    var p = path(), n = P14.nextStep(p, sid), sub = P14.subject(sid);
+    if (n.type === 'chapter') {
+      var c = P14.chapter(n.id), st = P14.chapterStatus(p, n.id).status;
+      var none = P14.counts(p, sid).passed === 0 && st === 'open';
+      var acts = st === 'practiced' ?
+        '<a class="btn-link solid" href="#/test/' + c.id + '">ทดสอบเพื่อผ่านบท</a><a class="btn-link outline" href="#/learn/' + c.id + '">ทบทวนบทเรียน</a>' :
+        '<a class="btn-link solid" href="#/learn/' + c.id + '">' + (none ? 'เริ่มเรียน ' : 'เรียนต่อ: ') + esc(c.short) + '</a><a class="btn-link outline" href="#/test/' + c.id + '">ทดสอบเพื่อผ่านบท</a>';
+      return { label: sub.name + ' · บทถัดไป', title: c.topic, text: c.teaser, actions: acts };
+    }
+    if (n.type === 'challenge') {
+      var x = P14.challenge(n.id);
+      return { label: sub.name + ' · Playground Tier ' + x.tier.no + ' / Unit ' + x.unit.no, title: 'ข้อ ' + x.c.no + ' ' + x.c.title, text: x.c.mode + ' · ' + x.c.points + ' คะแนน',
+        actions: '<a class="btn-link solid" href="#/pg/' + x.c.id + '">เข้าสู่ Playground</a><a class="btn-link outline" href="#/path/' + sid + '">ดูเส้นทางเรียน</a>' };
+    }
+    return { label: sub.name, title: 'จบเนื้อหาที่เปิดได้แล้ว', text: n.type === 'blocked' ? n.reason.text : 'ผ่านครบทุกบทของวิชานี้แล้ว ทบทวนบทใดก็ได้',
+      actions: '<a class="btn-link solid" href="#/summary">ดูผลรวม</a><a class="btn-link outline" href="#/path/' + sid + '">ดูเส้นทางเรียน</a>' };
+  }
+
+  function v13Home() {
+    var d = demo(), ci = d.course, sid = sidOf(ci), disp = D.display(d), p = path();
+    var skill = ci ? 2 : 1, v = disp.levels[skill], hero = heroFor(sid), n = P14.counts(p, sid);
+    var rows = D.SKILLS.map(function (name, i) {
+      var lv = disp.levels[i];
+      return '<div class="line"><b>' + esc(name) + '</b><div class="bars" role="img" aria-label="' + esc(name + ' ' + levelLabel(lv)) + '">' +
+        (lv === null ? '' : [1, 2, 3, 4].map(function (x) { return '<i class="' + (x <= lv ? 'on' : '') + '"></i>'; }).join('')) +
+        '</div><span class="level' + (lv === null ? ' muted' : '') + '">' + esc(levelLabel(lv)) + '</span></div>';
+    }).join('');
+    var tag = disp.sample ? '<span class="tag sample">ข้อมูลตัวอย่าง</span>' : '<span class="tag">' + (disp.assessed ? 'ผลเบื้องต้น' : 'ผลจากการทดสอบ') + '</span>';
+    var note = disp.sample ? '<p class="note">กราฟนี้เป็นข้อมูลตัวอย่างเพื่อสาธิต กด “ประเมินใหม่” เพื่อดูระดับของคุณเอง</p>' :
+      (!disp.assessed ? '<p class="note">ยังไม่ได้ทำแบบประเมินพื้นฐาน ด้านที่ไม่มีผลจะแสดง “ยังไม่ประเมิน”</p>' : '');
+    var draftNote = d.assessment.draft ? '<p class="note">มีแบบประเมินรอบใหม่ที่ยังทำไม่เสร็จ <a href="#/quiz/' + d.assessment.draft.step + '">ทำต่อ</a> · ผลที่แสดงยังเป็นผลเดิม</p>' : '';
+    var mig = p.migration && p.migration.needsConfirm.length ? '<p class="note">พบผลระดับจาก V1.3 แต่ไม่มีบันทึกผลสอบที่ระบุบทได้ แนะนำให้ทดสอบยืนยันอีกครั้ง ประวัติเดิมยังอยู่</p>' : '';
+    var pgLine = sid === 'sec' ? (function () { var u = P14.unitCounts(p, 't1-u1'); return '<div class="row count-row"><span>Playground Tier 1 / Unit 1</span><span>ผ่าน ' + u.passed + ' / ' + u.total + ' ข้อ</span></div>'; })() : '';
+    return '<div class="v13">' + (navHist.length > 1 ? backBtn() : '') +
+      '<div class="row"><h1>โปรไฟล์ทักษะ</h1>' + b('ประเมินใหม่', 'v13-assess-new') + '</div>' +
+      '<section class="hero" aria-labelledby="heroTitle">' + ART + '<article><small>' + esc(hero.label) + ' &nbsp;/&nbsp; ' + esc(v === null ? 'ยังไม่ประเมิน' : 'Level ' + v + ' · ' + D.LEVEL_NAMES[v]) + (disp.sample ? ' (ตัวอย่าง)' : '') + '</small>' +
+      '<h2 id="heroTitle">' + esc(hero.title) + '</h2><p>' + esc(hero.text) + '</p><div class="actions">' + hero.actions + '</div></article></section>' +
+      '<div class="grid"><section class="panel" aria-labelledby="lvTitle"><div class="row"><h2 id="lvTitle">ระดับทักษะของคุณ</h2>' + tag + '</div>' +
+      '<p class="sub" style="margin:5px 0 18px">ระดับ 0–4 · ยิ่งแถบยาว ระดับยิ่งสูง</p>' + note + draftNote + mig + rows +
+      '<details' + (d.prefs.criteria ? ' open' : '') + ' data-pref="criteria"><summary>ดูเกณฑ์การประเมิน</summary><p>แบบทดสอบสั้นแนะนำจุดเริ่มต้นรายด้าน ตอบถูกเริ่มที่ L1 ตอบผิดเริ่มที่ L0 เลือก “ยังไม่รู้” จะยังไม่จัดระดับ สอบผ่านบท Stack ได้ L2 ด้านโครงสร้างข้อมูล และสอบผ่านบทตารางสมาชิกได้ L2 ด้านฐานข้อมูลและ SQL บทอื่นและ Playground ไม่เปลี่ยนระดับอัตโนมัติ ระดับ L3–L4 ยังไม่มีแบบวัดใน Demo</p></details></section>' +
+      '<section class="panel" aria-labelledby="pathTitle"><h2 id="pathTitle">เส้นทางการเรียน</h2><p class="sub space">เลือกวิชาเพื่อเปลี่ยนบทเรียนแนะนำ</p>' + courseCards() +
+      '<div style="margin-top:22px" class="row"><b>ผ่านบทแล้ว</b><b>' + n.passed + ' / ' + n.total + '</b></div><div class="track" role="progressbar" aria-label="บทที่ผ่านแล้ว" aria-valuemin="0" aria-valuemax="' + n.total + '" aria-valuenow="' + n.passed + '"><div style="width:' + Math.round(100 * n.passed / n.total) + '%"></div></div>' +
+      '<div class="row count-row"><span>ฝึกสำเร็จ</span><span>' + n.practiced + ' / ' + n.total + ' บท</span></div>' + pgLine +
+      '<a class="btn-link full" href="#/path/' + sid + '">ดูเส้นทางเรียน</a></section></div></div>';
+  }
+
+  /* ---------- path page ---------- */
+  function lockText(missing) { return 'ต้องผ่านบททดสอบของ ' + missing.map(function (m) { return P14.chapter(m) ? P14.chapter(m).short : 'ข้อ ' + P14.challenge(m).c.no; }).join(', ') + ' ก่อน'; }
+  function v14Path(sid) {
+    sid = sid || curSid();
+    var sub = P14.subject(sid);
+    if (!sub) throw new Error('ไม่พบวิชา');
+    if (curSid() !== sid) commitDemo(Object.assign(JSON.parse(JSON.stringify(demo())), { course: SUBJ.indexOf(sid) }));
+    var p = path(), n = P14.nextStep(p, sid), cnt = P14.counts(p, sid);
+    var h = '<div class="row"><h1>เส้นทางเรียน · ' + esc(sub.name) + '</h1></div>' + courseCards() +
+      '<div class="next-box"><small>ขั้นถัดไป</small><p><b>' + esc(n.type === 'chapter' ? P14.chapter(n.id).topic : n.type === 'challenge' ? 'Playground ข้อ ' + P14.challenge(n.id).c.no + ' ' + P14.challenge(n.id).c.title : (n.type === 'blocked' ? n.reason.text : 'ผ่านครบทุกบทแล้ว')) + '</b></p>' +
+      '<a class="btn-link solid" href="' + nextHref(n) + '">' + esc(nextLabel(n)) + '</a></div>' +
+      '<h2>บทเรียน <small>ผ่านแล้ว ' + cnt.passed + ' / ' + cnt.total + ' · ฝึกสำเร็จ ' + cnt.practiced + ' / ' + cnt.total + '</small></h2><ol class="path-list">' +
+      sub.chapters.map(function (id, i) {
+        var c = P14.chapter(id), st = P14.chapterStatus(p, id), isNext = n.type === 'chapter' && n.id === id;
+        var acts = st.status === 'locked' ? '<span class="sub">' + esc(lockText(st.missing)) + '</span> <a href="#/learn/' + st.missing[0] + '">ไปที่บท ' + esc(chTitle(st.missing[0])) + '</a>' :
+          '<a class="btn-link" href="#/learn/' + id + '">' + (st.status === 'passed' ? 'ทบทวน' : 'เรียน') + '</a><a class="btn-link" href="#/test/' + id + '">' + (st.status === 'passed' ? 'ทดสอบซ้ำ' : 'ทดสอบ') + '</a>';
+        return '<li class="path-item' + (isNext ? ' is-next' : '') + '"><div><b>' + (i + 1) + '. ' + esc(c.short) + '</b> <span class="sub">' + esc(c.topic) + (c.intro ? ' · บทนำ' : '') + '</span>' +
+          (isNext ? ' <span class="chip14 next">ขั้นถัดไป</span>' : '') + '</div><div class="row">' + chip(st.status, st.status === 'locked' ? 'ล็อกอยู่' : null) + '<div class="actions">' + acts + '</div></div>' +
+          (st.recommend && st.recommend.length ? '<p class="sub">แนะนำให้เรียน ' + esc(st.recommend.map(chTitle).join(', ')) + ' ก่อน แต่เข้าเรียนบทนี้ได้เลย</p>' : '') + '</li>';
+      }).join('') + '</ol>';
+    if (sub.playground) h += playgroundMap(p, n);
+    h += '<details class="reset14"' + (ui.confirm && ui.confirm.type === 'reset-subject' ? ' open' : '') + '><summary>ล้างความคืบหน้าวิชานี้</summary>' + (ui.confirm && ui.confirm.type === 'reset-subject' ?
+      '<div class="feedback wrong" role="alert">ยืนยันล้างผลฝึก ผลสอบผ่านบท' + (sub.playground ? ' และผล Playground ทุกข้อ' : '') + ' ของวิชา ' + esc(sub.name) + ' ระดับทักษะ แบบประเมิน และวิชาอื่นจะไม่ถูกเปลี่ยน สำเนาของผลเดิมถูกเก็บไว้ในประวัติ' +
+      '<div class="actions">' + b('ยืนยันล้าง ' + esc(sub.name), 'v14-reset-subject-yes', 'solid', ' data-sid="' + sid + '"') + b('ยกเลิก', 'cancel-confirm') + '</div></div>' :
+      '<p>ล้างเฉพาะวิชา ' + esc(sub.name) + ' และต้องยืนยันอีกครั้ง</p>' + b('ล้างความคืบหน้าวิชานี้', 'v14-reset-subject', '', ' data-sid="' + sid + '"')) + '</details>';
+    return h;
+  }
+  function playgroundMap(p, n) {
+    var pg = P14.PLAYGROUND;
+    return '<h2>Playground</h2><p class="sub">ที่มาของรายการ: ' + esc(pg.source) + '</p>' + pg.tiers.map(function (t) {
+      var head = '<h3>Tier ' + t.no + ' · ' + esc(t.name) + '</h3>';
+      if (!t.units) return '<section class="tier">' + head + '<p class="sub">' + esc(t.missing) + '</p></section>';
+      return '<section class="tier">' + head + t.units.map(function (u) {
+        var uc = P14.unitCounts(p, u.id);
+        var body = u.challenges.length ? '<ol class="path-list">' + u.challenges.map(function (c) {
+          var st = P14.challengeStatus(p, c.id), isNext = n.type === 'challenge' && n.id === c.id;
+          return '<li class="path-item' + (isNext ? ' is-next' : '') + '"><div><b>ข้อ ' + c.no + ' ' + esc(c.title) + '</b> <span class="sub">' + esc(c.mode) + ' · ' + c.points + ' คะแนน' + (c.original ? '' : ' · โจทย์จำลองของ Demo') + '</span>' + (isNext ? ' <span class="chip14 next">ขั้นถัดไป</span>' : '') + '</div>' +
+            '<div class="row">' + chip(st.status, st.status === 'passed' ? 'ผ่านด่านแล้ว' : st.status === 'locked' ? 'ล็อกอยู่: ต้องผ่านข้อ ' + P14.challenge(st.missing[0]).c.no + ' ก่อน' : null) +
+            (st.status === 'locked' ? '' : '<a class="btn-link" href="#/pg/' + c.id + '">' + (st.status === 'passed' ? 'ทบทวน' : 'เปิดโจทย์') + '</a>') + '</div></li>';
+        }).join('') + '</ol>' : '<p class="sub">' + esc(u.missing) + '</p>';
+        return '<div class="unit"><p><b>Unit ' + u.no + ' · ' + esc(u.code + ' ' + u.name) + '</b> ' + (u.challenges.length ? '<span class="sub">ผ่าน ' + uc.passed + ' / ' + uc.total + ' ข้อ</span>' : '') + '</p>' + body + '</div>';
+      }).join('') + '</section>';
+    }).join('') + '<p class="sub">' + esc(pg.counterNote) + '</p>';
+  }
+
+  /* ---------- chapter lesson ---------- */
+  function lockedPanel(id, kind) {
+    var c = P14.chapter(id), st = P14.chapterStatus(path(), id), m = st.missing[0];
+    return '<span class="tag">' + esc(P14.subject(c.subject).name) + '</span><h1>บท ' + esc(c.short) + ' ยังล็อกอยู่</h1><p>' + esc(lockText(st.missing)) + ' ' + (kind === 'test' ? 'จึงจะทดสอบบทนี้ได้' : 'จึงจะเรียนบทนี้ได้') + '</p>' +
+      '<div class="actions"><a class="btn-link solid" href="#/learn/' + m + '">ไปเรียน ' + esc(chTitle(m)) + '</a><a class="btn-link" href="#/path/' + c.subject + '">ดูเส้นทางเรียน</a></div>';
+  }
+  function legacyRoute(kind, id) {
+    var map = { ds: 'ds-stack', sec: 'sec-table' };
+    if (map[id]) { replaceHash('#/' + kind + '/' + map[id]); return true; }
+    return false;
+  }
+  function selectSubjectOf(id) {
+    var ci = SUBJ.indexOf(P14.chapter(id).subject);
     if (demo().course !== ci) commitDemo(Object.assign(JSON.parse(JSON.stringify(demo())), { course: ci }));
-    var c = D.COURSES[ci], p = practice(ci), g = demo().prefs.guide;
-    var h = '<div class="row"><span class="tag">' + esc(c.name) + '</span><a class="btn-link" href="#/test/' + c.id + '">ทดสอบเลื่อนระดับ</a></div>' +
-      '<div class="row lesson-title"><h1>' + (ci ? 'อ่านตารางสมาชิกของร้านค้า' : 'จัดกองจานแบบ Stack') + '</h1>' + guideToggle() + '</div>' +
-      '<div id="guide"' + (g ? '' : ' hidden') + '>' + (g ? lessonGuide(ci) : '') + '</div>';
-    if (ci === 1) {
+  }
+  function guideFor(c) {
+    if (c.legacy13 !== undefined) return lessonGuide(c.legacy13);
+    return '<div class="concept">' + c.guide.map(function (g) { return '<p>' + g + '</p>'; }).join('') + '</div>';
+  }
+  function prac(id) {
+    var c = P14.chapter(id), m = v14().practice;
+    if (!m[id]) m[id] = c.kind === 'stack' || c.kind === 'table' ? D.newPractice() : c.kind === 'queue' ? P14.newQueue() : { choice: null, result: null, hint: false };
+    return m[id];
+  }
+  function setPrac(id, p) { v14().practice[id] = p; }
+  function optionList(opts, chosen, action, code) {
+    return opts.map(function (a, i) {
+      return '<button type="button" class="option' + (code ? ' code-opt' : '') + (chosen === i ? ' chosen' : '') + '" aria-pressed="' + (chosen === i) + '" data-action="' + action + '" data-i="' + i + '">' + (chosen === i ? '<span aria-hidden="true">✓&nbsp; </span>' : '') + (code ? '<code>' + esc(a) + '</code>' : esc(a)) + '</button>';
+    }).join('');
+  }
+  function queueExplain(q) {
+    if (!demo().prefs.guide) return '';
+    var l = q.last, line = q.line.length ? ' ตอนนี้ ' + q.line[0] + ' อยู่หน้าคิว' : ' ตอนนี้คิวว่าง', msg;
+    if (!l) msg = 'ลองให้ลูกค้าต่อคิวตามลำดับที่มาถึง';
+    else if (l.op === 'enqueue') msg = 'Enqueue · ' + l.who + ' ต่อท้ายคิวแล้ว' + line;
+    else if (l.op === 'dequeue') msg = 'Dequeue · เรียก ' + l.who + ' ไปรับบริการแล้ว' + line;
+    else msg = 'ย้อนหนึ่งขั้นแล้ว' + line;
+    return '<p class="live">' + esc(msg) + '</p>';
+  }
+  function practiceFeedback(c, p) {
+    if (!p.result) return '';
+    var g = demo().prefs.guide, msg;
+    if (c.kind === 'stack') msg = practiceMessage(0, p.result);
+    else if (c.kind === 'table') msg = practiceMessage(1, p.result);
+    else if (c.kind === 'queue') msg = p.result.ok ? (g ? 'ฝึกสำเร็จ ก มาถึงก่อนจึงได้รับบริการก่อน ตอนนี้ ข อยู่หน้าคิว' : 'ฝึกสำเร็จ') :
+      (g ? 'ยังไม่ถูก ตอนนี้คิวเป็น [' + (p.result.line.join(', ') || 'ว่าง') + '] และรับบริการแล้ว [' + (p.result.served.join(', ') || 'ยังไม่มี') + '] โจทย์ต้องการให้ ก ได้รับบริการ และเหลือ ข, ค ในคิว' : 'ยังไม่ถูก ลองใหม่ได้เลย');
+    else msg = p.result.ok ? (g ? c.practice.ok : 'ฝึกสำเร็จ') : (g ? c.practice.wrong : 'ยังไม่ถูก ลองใหม่ได้เลย');
+    return '<div class="feedback' + (p.result.ok ? '' : ' wrong') + '">' + esc(msg) + '</div>';
+  }
+  function v14Learn(id) {
+    if (legacyRoute('learn', id)) return null;
+    var c = P14.chapter(id);
+    if (!c) throw new Error('ไม่พบบทเรียน');
+    selectSubjectOf(id);
+    var st = P14.chapterStatus(path(), id);
+    if (st.status === 'locked') return lockedPanel(id, 'learn');
+    var sub = P14.subject(c.subject), i = sub.chapters.indexOf(id), p = prac(id), g = demo().prefs.guide;
+    var h = '<div class="row"><span class="tag">' + esc(sub.name) + ' · บทที่ ' + (i + 1) + ' จาก ' + sub.chapters.length + '</span>' + chip(st.status) + '</div>' +
+      (st.recommend && st.recommend.length ? '<p class="note space">แนะนำให้เรียน <a href="#/learn/' + st.recommend[0] + '">' + esc(chTitle(st.recommend[0])) + '</a> ก่อน ถ้าคุ้นเคยแล้วเรียนบทนี้ต่อได้เลย</p>' : '') +
+      '<div class="row lesson-title"><h1>' + esc(c.heading) + '</h1>' + guideToggle() + '</div>' +
+      '<div id="guide"' + (g ? '' : ' hidden') + '>' + (g ? guideFor(c) : '') + '</div>';
+    if (c.kind === 'table') {
       var q = D.TABLE_QUESTION;
       h += '<div class="table-wrap"><table aria-label="สมาชิกของร้าน"><thead><tr><th scope="col">รหัสสมาชิก</th><th scope="col">ชื่อ</th></tr></thead><tbody>' +
         D.MEMBERS.map(function (m) { return '<tr><td>' + esc(m[0]) + '</td><td>' + esc(m[1]) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-        '<h2 id="tq">' + esc(q[0]) + '</h2><div role="group" aria-labelledby="tq">' + [q[1], q[2]].map(function (a, i) {
-          return '<button type="button" class="option' + (p.choice === i ? ' chosen' : '') + '" aria-pressed="' + (p.choice === i) + '" data-action="v13-choose" data-i="' + i + '">' + (p.choice === i ? '<span aria-hidden="true">✓&nbsp; </span>' : '') + esc(a) + '</button>';
-        }).join('') + '</div>';
-    } else {
+        '<h2 id="tq">' + esc(q[0]) + '</h2><div role="group" aria-labelledby="tq">' + optionList([q[1], q[2]], p.choice, 'v14-choose') + '</div>';
+    } else if (c.kind === 'stack') {
       h += '<h2>ให้จาน 1 อยู่ด้านล่าง และจาน 3 อยู่ด้านบน</h2>' +
-        '<div class="stack" role="list" aria-label="กองจาน ใบล่างสุดอยู่ด้านล่าง">' + (p.pile.length ? p.pile.map(function (n, i) { return '<div class="plate' + (i === p.pile.length - 1 ? ' top' : '') + '" role="listitem">จาน ' + n + (i === p.pile.length - 1 ? '<span class="sr-only"> (บนสุด)</span>' : '') + '</div>'; }).join('') : '<p class="empty-pile">กองว่าง</p>') + '</div>' +
+        '<div class="stack" role="list" aria-label="กองจาน ใบล่างสุดอยู่ด้านล่าง">' + (p.pile.length ? p.pile.map(function (n, k) { return '<div class="plate' + (k === p.pile.length - 1 ? ' top' : '') + '" role="listitem">จาน ' + n + (k === p.pile.length - 1 ? '<span class="sr-only"> (บนสุด)</span>' : '') + '</div>'; }).join('') : '<p class="empty-pile">กองว่าง</p>') + '</div>' +
         '<div role="status" aria-live="polite">' + explainMove(p) + '</div>' +
-        '<div class="actions">' + [1, 2, 3].map(function (n) { return '<button type="button" data-action="v13-push" data-n="' + n + '"' + (p.pile.indexOf(n) >= 0 ? ' disabled' : '') + '>วาง ' + n + '</button>'; }).join('') +
-        '<button type="button" data-action="v13-pop"' + (p.pile.length ? '' : ' disabled') + '>หยิบออก</button>' +
-        '<button type="button" data-action="v13-undo"' + (p.moves.length ? '' : ' disabled') + '>ย้อนหนึ่งขั้น</button></div>';
+        '<div class="actions">' + [1, 2, 3].map(function (n) { return '<button type="button" data-action="v14-push" data-n="' + n + '"' + (p.pile.indexOf(n) >= 0 ? ' disabled' : '') + '>วาง ' + n + '</button>'; }).join('') +
+        '<button type="button" data-action="v14-pop"' + (p.pile.length ? '' : ' disabled') + '>หยิบออก</button>' +
+        '<button type="button" data-action="v14-undo"' + (p.moves.length ? '' : ' disabled') + '>ย้อนหนึ่งขั้น</button></div>';
+    } else if (c.kind === 'queue') {
+      h += '<h2>ลูกค้ามาถึงตามลำดับ ก → ข → ค ให้ต่อคิวตามลำดับที่มาถึง แล้วเรียกคิวหนึ่งครั้ง</h2>' +
+        '<div class="queue" role="list" aria-label="คิว คนหน้าสุดอยู่ทางซ้าย">' + (p.line.length ? p.line.map(function (w, k) { return '<div class="person' + (k === 0 ? ' front' : '') + '" role="listitem">' + esc(w) + (k === 0 ? '<span class="sr-only"> (หน้าคิว)</span>' : '') + '</div>'; }).join('') : '<p class="empty-pile">คิวว่าง</p>') + '</div>' +
+        '<p class="sub">ได้รับบริการแล้ว: ' + esc(p.served.join(', ') || 'ยังไม่มี') + '</p>' +
+        '<div role="status" aria-live="polite">' + queueExplain(p) + '</div>' +
+        '<div class="actions">' + P14.QUEUE_ARRIVAL.map(function (w) { return '<button type="button" data-action="v14-enq" data-w="' + esc(w) + '"' + (p.line.indexOf(w) >= 0 || p.served.indexOf(w) >= 0 ? ' disabled' : '') + '>' + esc(w) + ' ต่อคิว</button>'; }).join('') +
+        '<button type="button" data-action="v14-deq"' + (p.line.length ? '' : ' disabled') + '>เรียกคิว</button>' +
+        '<button type="button" data-action="v14-undo"' + (p.moves.length ? '' : ' disabled') + '>ย้อนหนึ่งขั้น</button></div>';
+    } else {
+      var pr = c.practice;
+      if (pr.items) h += '<div class="slots" role="list" aria-label="รายการของ">' + pr.items.map(function (x, k) { return '<div role="listitem"><small>ช่อง ' + k + '</small><b>' + esc(x) + '</b></div>'; }).join('') + '</div>';
+      if (pr.table) h += '<div class="table-wrap"><table aria-label="ตาราง customers"><thead><tr>' + pr.table.cols.map(function (x) { return '<th scope="col">' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' + pr.table.rows.map(function (r) { return '<tr>' + r.map(function (x) { return '<td>' + esc(x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+      if (pr.code) h += '<pre class="code14">' + esc(pr.code) + '</pre>';
+      h += '<h2 id="pq">' + esc(pr.question) + '</h2><div role="group" aria-labelledby="pq">' + optionList(pr.options, p.choice, 'v14-choose', pr.codeOptions) + '</div>';
     }
-    h += '<div role="status" aria-live="polite">' + (p.result ? '<div class="feedback' + (p.result.ok ? '' : ' wrong') + '">' + esc(practiceMessage(ci, p.result)) + '</div>' : '') + '</div>' +
-      '<div class="actions">' + b('ตรวจคำตอบ', 'v13-check', 'solid', (ci === 1 && p.choice === null) ? ' disabled' : '') + b(p.result ? 'ลองใหม่' : 'เริ่มใหม่', 'v13-restart') +
-      b(p.hint ? 'ซ่อนคำใบ้' : 'ขอคำใบ้', 'v13-hint', 'text', ' aria-expanded="' + p.hint + '"') + '</div>' +
-      (p.hint ? '<div class="feedback hint">' + (ci ? 'ดูว่าแต่ละคนใช้กี่แถว' : 'วาง 1 ก่อน ถ้ามี 2 ขวางอยู่ ให้หยิบออกก่อนวาง 3') + '</div>' : '') +
-      (demo().practiced[ci] ? '<p class="sub space">บทนี้ฝึกสำเร็จแล้ว ฝึกซ้ำได้ ไม่นับเพิ่ม</p>' : '');
+    var needChoice = c.kind === 'table' || c.kind === 'choice';
+    h += '<div role="status" aria-live="polite">' + practiceFeedback(c, p) + '</div>' +
+      '<div class="actions">' + b('ตรวจคำตอบ', 'v14-check', 'solid', needChoice && p.choice === null ? ' disabled' : '') + b(p.result ? 'ลองใหม่' : 'เริ่มใหม่', 'v14-restart') +
+      b(p.hint ? 'ซ่อนคำใบ้' : 'ขอคำใบ้', 'v14-hint', 'text', ' aria-expanded="' + !!p.hint + '"') + '</div>' +
+      (p.hint ? '<div class="feedback hint">' + esc(c.kind === 'stack' ? 'วาง 1 ก่อน ถ้ามี 2 ขวางอยู่ ให้หยิบออกก่อนวาง 3' : c.kind === 'table' ? 'ดูว่าแต่ละคนใช้กี่แถว' : c.kind === 'queue' ? 'คนที่ต่อคิวก่อนจะถูกเรียกก่อน' : c.practice.hint) + '</div>' : '');
+    var stNow = P14.chapterStatus(path(), id).status;
+    if (stNow === 'practiced') h += '<div class="step-next"><p><b>ฝึกสำเร็จแล้ว</b> ขั้นต่อไปคือทดสอบ 2 ข้อเพื่อผ่านบท ' + esc(c.short) + ' ระหว่างทดสอบไม่มีคำใบ้</p><a class="btn-link solid" href="#/test/' + id + '">ทดสอบเพื่อผ่านบท</a></div>';
+    else if (stNow === 'passed') { var nx = P14.nextStep(path(), c.subject); h += '<div class="step-next"><p>ผ่านบทนี้แล้ว ฝึกซ้ำได้ ไม่นับเพิ่ม</p><a class="btn-link solid" href="' + nextHref(nx) + '">' + esc(nextLabel(nx)) + '</a></div>'; }
+    else h += '<p class="sub space">ฝึกให้สำเร็จก่อน แล้วจึงทดสอบเพื่อผ่านบท หรือ <a href="#/test/' + id + '">ไปทดสอบเลย</a></p>';
     return h;
   }
 
-  /* ---------- promotion test ---------- */
-  function v13Test(id) {
-    var ci = courseIndex(id);
-    if (ci < 0) throw new Error('ไม่พบแบบทดสอบ');
-    if (demo().course !== ci) commitDemo(Object.assign(JSON.parse(JSON.stringify(demo())), { course: ci }));
-    var c = D.COURSES[ci], t = testState(ci), q = D.TESTS[ci][t.step];
-    var h = '<div class="row"><b>ทดสอบเลื่อนระดับ · ' + esc(c.name) + '</b><small>ข้อ ' + (t.step + 1) + ' จาก 2</small></div>' +
+  /* ---------- chapter test ---------- */
+  function testOf(id) { var m = v14().test; if (!m[id]) m[id] = P14.newTest(); return m[id]; }
+  function v14Test(id) {
+    if (legacyRoute('test', id)) return null;
+    var c = P14.chapter(id);
+    if (!c) throw new Error('ไม่พบแบบทดสอบ');
+    selectSubjectOf(id);
+    var st = P14.chapterStatus(path(), id);
+    if (st.status === 'locked') return lockedPanel(id, 'test');
+    var t = testOf(id), q = c.test[t.step], pend = v14().pending && v14().pending.kind === 'pass' && v14().pending.id === id;
+    if (pend) return saveBanner() + '<h1>ตอบถูกครบ 2 ข้อ</h1><p>ผลสอบบท ' + esc(c.short) + ' ยังไม่ได้บันทึก กด “ลองบันทึกอีกครั้ง”</p>';
+    var h = '<div class="row"><b>ทดสอบเพื่อผ่านบท · ' + esc(c.short) + '</b><small>ข้อ ' + (t.step + 1) + ' จาก 2</small></div>' +
       '<div class="track" role="progressbar" aria-label="ความคืบหน้าแบบทดสอบ" aria-valuemin="1" aria-valuemax="2" aria-valuenow="' + (t.step + 1) + '"><div style="width:' + 50 * (t.step + 1) + '%"></div></div>' +
+      (st.status === 'passed' ? '<p class="note">คุณผ่านบทนี้แล้ว ทดสอบซ้ำได้ ผลผ่านเดิมยังอยู่แม้ครั้งนี้ไม่ผ่าน</p>' : '') +
       '<h1 id="tTitle">' + esc(q[0]) + '</h1><div role="group" aria-labelledby="tTitle">' + [q[1], q[2]].map(function (a, i) {
-        return '<button type="button" class="option' + (t.choice === i ? ' chosen' : '') + '" aria-pressed="' + (t.choice === i) + '" data-action="v13-test-pick" data-i="' + i + '"' + (t.wrong ? ' disabled' : '') + '>' + (t.choice === i ? '<span aria-hidden="true">✓&nbsp; </span>' : '') + esc(a) + '</button>';
+        return '<button type="button" class="option' + (t.choice === i ? ' chosen' : '') + '" aria-pressed="' + (t.choice === i) + '" data-action="v14-test-pick" data-i="' + i + '"' + (t.wrong ? ' disabled' : '') + '>' + (t.choice === i ? '<span aria-hidden="true">✓&nbsp; </span>' : '') + esc(a) + '</button>';
       }).join('') + '</div>';
     if (t.wrong) {
-      h += '<div class="feedback wrong" role="status">ยังไม่ผ่านข้อนี้ ลองใหม่ได้ ระดับเดิมยังอยู่</div><div class="actions">' +
-        b('ลองข้อนี้อีกครั้ง', 'v13-test-retry', 'solid') + b('เริ่มทดสอบใหม่', 'v13-test-restart') + '<a class="btn-link" href="#/learn/' + c.id + '">กลับไปเรียน</a></div>';
+      h += '<div class="feedback wrong" role="status">ยังไม่ผ่านข้อนี้ บันทึกความพยายามแล้ว ผลที่ดีที่สุดและสิทธิ์เดิมยังอยู่</div><div class="actions">' +
+        b('ลองข้อนี้อีกครั้ง', 'v14-test-retry', 'solid') + b('เริ่มทดสอบใหม่', 'v14-test-restart') + '<a class="btn-link" href="#/learn/' + id + '">กลับไปเรียน</a></div>';
     } else {
-      h += '<div class="actions"><button type="button" class="solid" data-action="v13-test-check"' + (t.choice === null ? ' disabled' : '') + '>ตรวจคำตอบ</button></div>' +
-        '<p class="sub space">ระหว่างทดสอบไม่มีคำใบ้หรือคำอธิบาย ผ่านครบ 2 ข้อจะได้ L2 เฉพาะ' + esc(D.SKILLS[c.skill]) + '</p>';
+      h += '<div class="actions"><button type="button" class="solid" data-action="v14-test-check"' + (t.choice === null ? ' disabled' : '') + '>ตรวจคำตอบ</button></div>' +
+        '<p class="sub space">ระหว่างทดสอบไม่มีคำใบ้หรือคำอธิบาย ตอบถูกครบ 2 ข้อจึงผ่านบท' + (c.levelSkill !== null ? ' และได้ L2 เฉพาะด้าน' + esc(D.SKILLS[c.levelSkill]) : ' (บทนี้ไม่เปลี่ยนระดับทักษะ)') + '</p>';
     }
     return h;
   }
-  function v13Pass(id) {
-    var ci = courseIndex(id);
-    if (ci < 0) throw new Error('ไม่พบผลทดสอบ');
-    if (!demo().earned[ci]) { replaceHash('#/test/' + id); return null; }
-    var c = D.COURSES[ci];
-    return '<span class="tag">ผ่าน 2 จาก 2 ข้อ</span><h1>' + esc(D.SKILLS[c.skill]) + ' · Level 2</h1><p>คุณผ่านการทดสอบเรื่อง' + esc(c.topic) + 'แล้ว ระดับนี้จะคงอยู่แม้ทดสอบซ้ำไม่ผ่านหรือประเมินพื้นฐานใหม่</p>' +
-      '<a class="btn-link full solid" href="#/home">ดูโปรไฟล์ทักษะ</a>';
+  function v14Pass(id) {
+    if (legacyRoute('pass', id)) return null;
+    var c = P14.chapter(id);
+    if (!c) throw new Error('ไม่พบผลทดสอบ');
+    var p = path();
+    if (!p.chapters[id].passed) { replaceHash('#/test/' + id); return null; }
+    var lp = v14().lastPass && v14().lastPass.id === id ? v14().lastPass : null;
+    var cnt = P14.counts(p, c.subject), n = P14.nextStep(p, c.subject), sub = P14.subject(c.subject);
+    var lvl = lp && lp.before !== lp.after ? '<p class="level-change">' + esc(D.SKILLS[c.levelSkill]) + ': ' + esc(levelLabel(lp.before)) + ' → <b>' + esc(levelLabel(lp.after)) + '</b></p>' : '';
+    var again = lp && !lp.first ? '<p class="note">คุณผ่านบทนี้ไว้แล้วตั้งแต่ ' + esc(fmtDate(p.chapters[id].passedAt)) + ' ครั้งนี้ไม่นับซ้ำ</p>' : '';
+    var unlocked = lp && lp.first && n.type === 'chapter' ? '<p>ปลดล็อกบท ' + esc(chTitle(n.id)) + ' แล้ว</p>' : (lp && lp.first && n.type === 'challenge' ? '<p>พร้อมเข้า Playground Tier 1 / Unit 1 แล้ว</p>' : '');
+    return '<span class="tag">ผ่านบท ' + esc(c.short) + ' แล้ว • ตอบถูก 2 จาก 2 ข้อ</span><h1>ผ่านบท ' + esc(c.topic) + '</h1>' + again + lvl + unlocked +
+      '<p class="sub">' + esc(sub.name) + ' ผ่านแล้ว ' + cnt.passed + ' จาก ' + cnt.total + ' บท</p>' +
+      '<div class="actions stack-sm"><a class="btn-link solid" href="' + nextHref(n) + '">' + esc(nextLabel(n)) + '</a><a class="btn-link" href="#/learn/' + id + '">ทบทวน ' + esc(c.short) + '</a><a class="btn-link" href="#/path/' + c.subject + '">ดูเส้นทางเรียน</a></div>';
   }
+
+  /* ---------- Playground ---------- */
+  function checkerRun(cid, code) {
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        if (ui.checkerFail > 0) { ui.checkerFail--; resolve({ status: 'error' }); return; }
+        try { resolve(P14.check(cid, code)); } catch (e) { resolve({ status: 'error' }); }
+      }, 200);
+    });
+  }
+  function pgCode(cid) {
+    var x = P14.challenge(cid), m = v14().code, e = path().playground[cid];
+    if (m[cid] === undefined) m[cid] = e && e.code !== null ? e.code : x.c.starter;
+    return m[cid];
+  }
+  function pgResultHtml(res) {
+    if (!res) return '<p class="sub">ยังไม่ได้ตรวจ กด “Run &amp; Test” เพื่อตรวจโค้ด</p>';
+    if (res.status === 'error') return '<div class="feedback wrong" role="alert"><b>ตัวตรวจขัดข้อง</b> ยังไม่ได้ตัดสินว่าผ่านหรือไม่ผ่าน ไม่หักคะแนน และโค้ดของคุณยังอยู่<div class="actions">' + b('ลองตรวจอีกครั้ง', 'v14-pg-run', 'solid') + '</div></div>';
+    var ok = res.status === 'passed';
+    var h = '<div class="feedback' + (ok ? '' : ' wrong') + '"><b>' + esc(ok ? 'ผ่านด่าน' : 'ยังไม่ผ่าน') + '</b> ' + esc(res.plain) + '</div><p class="sub">' + esc(res.summary) + '</p>';
+    h += '<ul class="cases">' + res.tests.map(function (t) { return '<li><span>' + esc(t.name) + '</span>' + chip(t.status === 'passed' ? 'passed' : t.status === 'failed' ? 'locked' : 'open', t.status === 'passed' ? 'ผ่าน' : t.status === 'failed' ? 'ไม่ผ่าน' : 'ยังไม่ได้รัน') + '<small>คาดหวัง ' + esc(t.expected) + ' · ได้จริง ' + esc(t.actual) + '</small></li>'; }).join('') + '</ul>';
+    var tech = '<p><b>Static Check</b> ' + (res.staticOk ? 'ผ่าน' : 'ไม่ผ่าน') + '</p><ul>' + res.static.map(function (s) { return '<li>' + (s.ok ? '✓ ' : '✗ ') + esc(s.name) + '</li>'; }).join('') + '</ul>' +
+      '<p><b>Behavioral Check</b> ' + (res.behaviourOk ? 'ผ่าน' : 'ไม่ผ่าน') + ' (จำลองกับข้อมูลลูกค้า 3 แถว)</p><ul>' + res.tests.map(function (t) { return '<li>' + esc(t.name) + ': ' + esc(t.explain || '') + '</li>'; }).join('') + '</ul>' +
+      (res.flow ? '<p><b>เส้นทางข้อมูล</b></p><p class="flow" aria-label="เส้นทางข้อมูล">' + res.flow.hops.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('<i aria-hidden="true">→</i>') + ' ' + chip(res.flow.safe ? 'passed' : 'locked', res.flow.safe ? 'ส่งเป็นค่าแยก' : 'ยังปนเป็นคำสั่ง') + '</p>' : '');
+    return h + '<details><summary>ดูผลตรวจเชิงเทคนิค</summary>' + tech + '</details>';
+  }
+  function v14Playground(cid) {
+    var x = P14.challenge(cid);
+    if (!x) throw new Error('ไม่พบโจทย์');
+    if (curSid() !== 'sec') commitDemo(Object.assign(JSON.parse(JSON.stringify(demo())), { course: 1 }));
+    var p = path(), st = P14.challengeStatus(p, cid);
+    var crumb = '<p class="crumb">Playground · Tier ' + x.tier.no + ' ' + esc(x.tier.name) + ' / Unit ' + x.unit.no + ' ' + esc(x.unit.code + ' ' + x.unit.name) + '</p>';
+    if (st.status === 'locked') {
+      var m = P14.challenge(st.missing[0]).c;
+      return crumb + '<h1>ข้อ ' + x.c.no + ' ' + esc(x.c.title) + ' ยังล็อกอยู่</h1><p>ต้องผ่านด่านข้อ ' + m.no + ' ' + esc(m.title) + ' ก่อน</p><div class="actions"><a class="btn-link solid" href="#/pg/' + m.id + '">ไปข้อ ' + m.no + '</a><a class="btn-link" href="#/path/sec">ดูเส้นทางเรียน</a></div>';
+    }
+    if (!p.playground[cid]) { savePath(P14.openChallenge(p, cid, now())); p = path(); }
+    var e = p.playground[cid] || { checks: 0, points: 0, timeMs: 0, firstAt: now() }, res = v14().res[cid], code = pgCode(cid);
+    var u = P14.unitCounts(p, x.unit.id), tot = P14.totals(p);
+    var introsDone = P14.subject('sec').chapters.every(function (id) { return p.chapters[id].passed; });
+    var h = crumb + '<div class="row"><h1>ข้อ ' + x.c.no + ' · ' + esc(x.c.title) + ' <small>(' + esc(x.c.mode) + ')</small></h1>' + chip(st.status === 'passed' ? 'passed' : st.status, st.status === 'passed' ? 'ผ่านด่านแล้ว' : null) + '</div>' +
+      '<p class="note">โหมดจำลองในเบราว์เซอร์: ตรวจโครงสร้างโค้ดและจำลองผลกับข้อมูลตัวอย่าง ไม่ได้รันโค้ดบนเครื่องแม่ข่าย ผลนี้ไม่ใช่ผลรับรอง' + (x.c.original ? '' : ' · โจทย์ข้อนี้เป็นโจทย์จำลองของ Demo ไม่ใช่โจทย์ต้นฉบับ') + '</p>' +
+      (!introsDone && !tot.passed ? '<p class="note">มือใหม่แนะนำให้เรียนบทนำ 3 บทก่อน <a href="#/path/sec">ดูบทนำ</a></p>' : '') +
+      '<p class="sub">ผ่านแล้ว ' + u.passed + ' / ' + u.total + ' ข้อใน Unit ' + x.unit.no + ' (นับเฉพาะข้อที่เปิดได้ใน Demo) · ' + x.c.points + ' คะแนนตามภาพเว็บหลัก (ยังไม่ยืนยันว่าเป็นคะแนนฐานหรือสุทธิ)</p>' + saveBanner() +
+      '<div class="pg14"><section class="pg-task"><h2>โจทย์</h2><p>' + esc(x.c.task) + '</p><p><b>สิ่งที่ต้องเป็นจริง</b></p><ul>' + x.c.expected.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></section>' +
+      '<section class="pg-editor"><div class="row"><label for="langSelect">ภาษา</label><select id="langSelect" aria-describedby="langNote"><option selected>Python</option><option disabled>JavaScript (ยังไม่รองรับใน Demo)</option></select></div>' +
+      '<p class="sub" id="langNote">ตัวตรวจรองรับเฉพาะ Python ตรงกับโค้ดเริ่มต้น</p>' +
+      '<label class="sr-only" for="pgEditor">โค้ด Python</label><textarea id="pgEditor" class="code14 editor" spellcheck="false" autocapitalize="off" autocomplete="off" data-cid="' + esc(cid) + '">' + esc(code) + '</textarea>' +
+      '<div class="actions">' + b('Run &amp; Test', 'v14-pg-run', 'solid', v14().running ? ' disabled' : '') +
+      b((v14().hints[cid] || 0) < x.c.hints.length ? 'ขอคำใบ้ (' + ((v14().hints[cid] || 0) + 1) + '/' + x.c.hints.length + ')' : 'ใช้คำใบ้ครบแล้ว', 'v14-pg-hint', 'text', (v14().hints[cid] || 0) >= x.c.hints.length ? ' disabled' : '') +
+      b('รีเซ็ตด่าน', 'v14-pg-reset', 'text') + '</div>' +
+      (ui.confirm && ui.confirm.type === 'pg-reset' ? '<div class="feedback wrong" role="alert">รีเซ็ตด่านจะเปลี่ยนโค้ดของข้อนี้กลับเป็นโค้ดเริ่มต้นเท่านั้น ผลผ่าน คะแนน และเวลาเดิมยังอยู่<div class="actions">' + b('ยืนยันรีเซ็ตโค้ด', 'v14-pg-reset-yes', 'solid') + b('ยกเลิก', 'cancel-confirm') + '</div></div>' : '') +
+      x.c.hints.slice(0, v14().hints[cid] || 0).map(function (s) { return '<div class="feedback hint"><b>คำใบ้:</b> ' + esc(s) + '</div>'; }).join('') + '</section>' +
+      '<section class="pg-result" aria-live="polite"><h2 tabindex="-1">ผลตรวจ</h2>' + (v14().running ? '<p class="sub">กำลังตรวจ…</p>' : pgResultHtml(res)) + '</section></div>';
+    if (st.status === 'passed') {
+      var n = P14.nextStep(p, 'sec'), unitDone = u.passed === u.total;
+      h += '<section class="pg-after"><h2>ผ่านด่านแล้ว · ได้ ' + e.points + ' คะแนน (บันทึกครั้งเดียว)</h2>' +
+        '<div class="examples"><div><b>ตัวอย่างเสี่ยง</b><pre class="code14">' + esc(x.c.examples.risky) + '</pre></div><div><b>ตัวอย่างปลอดภัย</b><pre class="code14">' + esc(x.c.examples.safe) + '</pre></div></div>' +
+        (unitDone ? '<p><b>จบ Unit ' + x.unit.no + ' แล้ว</b> ' + esc(n.type === 'blocked' ? n.reason.text : '') + '</p>' : '') +
+        '<div class="actions">' + (n.type === 'challenge' ? '<a class="btn-link solid" href="#/pg/' + n.id + '">ทำข้อถัดไป: ข้อ ' + P14.challenge(n.id).c.no + ' ' + esc(P14.challenge(n.id).c.title) + '</a>' : '<a class="btn-link solid" href="#/path/sec">ดูเงื่อนไขหน่วยถัดไป</a><a class="btn-link" href="#/summary">ดูผลรวม</a>') + '</div></section>';
+    }
+    h += '<details class="score14"><summary>ดูรายละเอียดคะแนนและเวลา</summary><ul><li>คะแนนข้อนี้: ' + (e.passed ? e.points : 0) + ' / ' + x.c.points + '</li><li>เวลาในข้อนี้: ' + (e.passed ? fmtMs(e.timeMs) : 'ยังไม่จบ (เริ่ม ' + esc(fmtDate(e.firstAt)) + ')') + '</li>' +
+      '<li>จำนวนครั้งที่ตรวจ: ' + (e.checks || 0) + ' (ตัวตรวจขัดข้องไม่นับ)</li><li>คะแนนรวม Playground: ' + tot.points + '</li><li>เวลารวมของข้อที่ผ่าน: ' + fmtMs(tot.timeMs) + '</li></ul><p class="sub">' + esc(P14.PASS_RULE) + '</p></details>';
+    return h;
+  }
+  function runPg(cid) {
+    var code = pgCode(cid);
+    v14().running = true; render();
+    checkerRun(cid, code).then(function (res) {
+      v14().running = false;
+      var r = P14.recordCheck(path(), cid, res, code, now());
+      v14().res[cid] = res;
+      if (!savePath(r.path)) v14().pending = { kind: 'pg', id: cid, path: r.path, what: res.status === 'passed' ? 'ผลผ่านด่านของข้อนี้' : 'ผลตรวจครั้งนี้' };
+      ui.focusSel = '.pg-result h2'; render();
+    });
+  }
+  function v14Summary() {
+    var p = path(), tot = P14.totals(p);
+    var h = '<h1>ผลรวมการเรียน</h1><p class="sub">ข้อมูลจำลองของโปรไฟล์นี้ในเบราว์เซอร์ ไม่ใช่ผลรับรอง</p>';
+    h += P14.SUBJECTS.map(function (sub) {
+      var cnt = P14.counts(p, sub.id), n = P14.nextStep(p, sub.id);
+      return '<section class="sum"><h2>' + esc(sub.name) + '</h2><p>ผ่านบท ' + cnt.passed + ' / ' + cnt.total + ' · ฝึกสำเร็จ ' + cnt.practiced + ' / ' + cnt.total + '</p><ul>' +
+        sub.chapters.map(function (id) { var ch = p.chapters[id]; return '<li>' + esc(chTitle(id)) + ': ' + (ch.passed ? 'ผ่านบท' : ch.practiced ? 'ฝึกสำเร็จ' : 'ยังไม่เริ่ม') + ' · <a href="#/learn/' + id + '">ทบทวน</a></li>'; }).join('') + '</ul>' +
+        '<p>ขั้นถัดไป: <a href="' + nextHref(n) + '">' + esc(n.type === 'blocked' ? 'ดูเงื่อนไข' : n.type === 'done' ? 'จบวิชาแล้ว' : nextLabel(n)) + '</a>' + (n.type === 'blocked' ? ' <span class="sub">' + esc(n.reason.text) + '</span>' : '') + '</p></section>';
+    }).join('');
+    h += '<section class="sum"><h2>Playground</h2><p>ผ่านด่าน ' + tot.passed + ' / ' + tot.open + ' ข้อที่เปิดได้ · คะแนนรวม ' + tot.points + ' · เวลารวม ' + fmtMs(tot.timeMs) + '</p><p class="sub">' + esc(P14.PLAYGROUND.counterNote) + '</p></section>';
+    return h;
+  }
+
+  function handleV14(a, el) {
+    var id = (location.hash.split('/')[2] || ''), c, p, t, r;
+    switch (a) {
+      case 'v14-subject': commitDemo(Object.assign(JSON.parse(JSON.stringify(demo())), { course: +el.getAttribute('data-ci') }));
+        if (/^#\/path/.test(location.hash)) replaceHash('#/path/' + sidOf(+el.getAttribute('data-ci'))); else render();
+        return true;
+      case 'v14-push': case 'v14-pop': p = prac(id); setPrac(id, a === 'v14-push' ? D.push(p, +el.getAttribute('data-n')) : D.pop(p)); render(); return true;
+      case 'v14-undo': c = P14.chapter(id); p = prac(id); setPrac(id, c.kind === 'queue' ? P14.undoQueue(p) : D.undo(p)); render(); return true;
+      case 'v14-enq': setPrac(id, P14.enqueue(prac(id), el.getAttribute('data-w'))); render(); return true;
+      case 'v14-deq': setPrac(id, P14.dequeue(prac(id))); render(); return true;
+      case 'v14-choose': p = Object.assign({}, prac(id)); p.choice = +el.getAttribute('data-i'); p.result = null; setPrac(id, p); ui.focusSel = '.option.chosen'; render(); return true;
+      case 'v14-check':
+        c = P14.chapter(id); p = prac(id);
+        if (c.kind === 'stack') p = D.checkPractice(0, p); else if (c.kind === 'table') p = D.checkPractice(1, p);
+        else if (c.kind === 'queue') p = P14.checkQueue(p);
+        else p = Object.assign({}, p, { result: { ok: p.choice === c.practice.answer, choice: p.choice } });
+        setPrac(id, p);
+        if (p.result.ok && !path().chapters[id].practiced) {
+          var d13 = c.legacy13 !== undefined ? D.markPracticed(demo(), c.legacy13) : null;
+          if (!savePath(P14.markPracticed(path(), id), d13)) v14().pending = { kind: 'practice', id: id, path: P14.markPracticed(path(), id), demo: d13, what: 'ผลฝึกสำเร็จ' };
+        }
+        render(); return true;
+      case 'v14-restart': c = P14.chapter(id); p = prac(id); setPrac(id, Object.assign(c.kind === 'stack' || c.kind === 'table' ? D.newPractice() : c.kind === 'queue' ? P14.newQueue() : { choice: null, result: null }, { hint: p.hint })); render(); return true;
+      case 'v14-hint': p = Object.assign({}, prac(id)); p.hint = !p.hint; setPrac(id, p); render(); return true;
+      case 'v14-test-pick': t = JSON.parse(JSON.stringify(testOf(id))); t.choice = +el.getAttribute('data-i'); v14().test[id] = t; ui.focusSel = '.option.chosen'; render(); return true;
+      case 'v14-test-check': {
+        c = P14.chapter(id); t = testOf(id); r = P14.answerTest(t, id, t.choice); v14().test[id] = r.test;
+        if (r.outcome === 'wrong') savePath(P14.recordFail(path(), id, t.step, now()), c.legacy13 !== undefined ? D.logFail(demo(), c.legacy13, now()) : null); // V1.3 chapters keep their V1.3 test log too
+        if (r.outcome === 'passed') {
+          var before = D.display(demo()).levels[c.levelSkill === null ? 0 : c.levelSkill];
+          var rec = P14.recordPass(path(), id, now());
+          var d2 = c.levelSkill !== null ? D.earn(demo(), c.legacy13, now()) : null;
+          var after = d2 ? D.display(d2).levels[c.levelSkill] : before;
+          v14().test[id] = P14.newTest();
+          v14().lastPass = { id: id, first: rec.first, before: c.levelSkill === null ? null : before, after: c.levelSkill === null ? null : after };
+          // the home page is updated (saved) before the success page is shown
+          if (savePath(rec.path, d2)) go('#/pass/' + id);
+          else { v14().pending = { kind: 'pass', id: id, path: rec.path, demo: d2, what: 'ผลสอบผ่านบท ' + c.short }; render(); }
+        } else { ui.focusSel = r.outcome === 'wrong' ? '[data-action="v14-test-retry"]' : 'h1'; render(); }
+        return true;
+      }
+      case 'v14-test-retry': t = JSON.parse(JSON.stringify(testOf(id))); t.wrong = false; t.choice = null; v14().test[id] = t; render(); return true;
+      case 'v14-test-restart': v14().test[id] = P14.newTest(); render(); return true;
+      case 'v14-retry-save': {
+        var pend = v14().pending;
+        if (pend && savePath(pend.path, pend.demo)) {
+          v14().pending = null;
+          if (pend.kind === 'pass') go('#/pass/' + pend.id); else render();
+        } else render();
+        return true;
+      }
+      case 'v14-pg-run': if (!v14().running) runPg(id); return true;
+      case 'v14-pg-hint': v14().hints[id] = (v14().hints[id] || 0) + 1; render(); return true;
+      case 'v14-pg-reset': ui.confirm = { type: 'pg-reset' }; render(); return true;
+      case 'v14-pg-reset-yes': ui.confirm = null; v14().code[id] = P14.challenge(id).c.starter; v14().res[id] = null; savePath(P14.resetCode(path(), id)); ui.focusSel = '#pgEditor'; render(); return true;
+      case 'v14-reset-subject': ui.confirm = { type: 'reset-subject' }; render(); return true;
+      case 'v14-reset-subject-yes': {
+        var sid = el.getAttribute('data-sid'); ui.confirm = null;
+        savePath(P14.resetSubject(path(), sid, now()));
+        // practice and test screens of the cleared subject start fresh; the other subject keeps its in-progress screens
+        P14.subject(sid).chapters.forEach(function (x) { delete v14().practice[x]; delete v14().test[x]; });
+        if (sid === 'sec') { v14().code = {}; v14().res = {}; v14().hints = {}; }
+        render(); return true;
+      }
+    }
+    return false;
+  }
+  // keep what the learner types; saved on blur and with every check
+  document.addEventListener('input', function (ev) {
+    if (ev.target && ev.target.id === 'pgEditor') v14().code[ev.target.getAttribute('data-cid')] = ev.target.value;
+  });
+  document.addEventListener('change', function (ev) {
+    if (ev.target && ev.target.id === 'pgEditor' && state) { var cid = ev.target.getAttribute('data-cid'); savePath(P14.saveCode(path(), cid, ev.target.value, now())); }
+  });
 
   function handleV13(a, el) {
     var d = demo(), ci, p, t, r;
     switch (a) {
       case 'v13-back': goBack(); return true;
-      case 'v13-course': commitDemo(Object.assign(JSON.parse(JSON.stringify(d)), { course: +el.getAttribute('data-ci') })); go('#/courses'); return true;
       case 'v13-assess-new': commitDemo(D.startDraft(d, now())); go('#/quiz/0'); return true;
       case 'v13-quiz-pick': commitDemo(D.answer(d, d.assessment.draft.step, +el.getAttribute('data-i'))); ui.focusSel = '.option.chosen'; render(); return true;
       case 'v13-quiz-prev': {
@@ -750,26 +1101,6 @@
       case 'v13-guide':
         commitDemo(Object.assign(JSON.parse(JSON.stringify(d)), { prefs: Object.assign({}, d.prefs, { guide: !d.prefs.guide }) }));
         ui.focusSel = '#guideSwitch'; render(); return true;
-      case 'v13-push': case 'v13-pop': case 'v13-undo':
-        p = practice(0);
-        setPractice(0, a === 'v13-push' ? D.push(p, +el.getAttribute('data-n')) : a === 'v13-pop' ? D.pop(p) : D.undo(p));
-        render(); return true;
-      case 'v13-choose': setPractice(1, D.choose(practice(1), +el.getAttribute('data-i'))); ui.focusSel = '.option.chosen'; render(); return true;
-      case 'v13-check':
-        ci = d.course; p = D.checkPractice(ci, practice(ci)); setPractice(ci, p);
-        if (p.result.ok) commitDemo(D.markPracticed(d, ci));
-        render(); return true;
-      case 'v13-restart': ci = d.course; setPractice(ci, Object.assign(D.restart(), { hint: practice(ci).hint })); render(); return true;
-      case 'v13-hint': ci = d.course; p = JSON.parse(JSON.stringify(practice(ci))); p.hint = !p.hint; setPractice(ci, p); render(); return true;
-      case 'v13-test-pick': ci = d.course; t = JSON.parse(JSON.stringify(testState(ci))); t.choice = +el.getAttribute('data-i'); setTest(ci, t); ui.focusSel = '.option.chosen'; render(); return true;
-      case 'v13-test-check':
-        ci = d.course; r = D.answerTest(testState(ci), ci, testState(ci).choice); setTest(ci, r.test);
-        if (r.outcome === 'wrong') commitDemo(D.logFail(d, ci, now()));
-        if (r.outcome === 'passed') { commitDemo(D.earn(d, ci, now())); setTest(ci, D.newTest()); go('#/pass/' + D.COURSES[ci].id); }
-        else { ui.focusSel = r.outcome === 'wrong' ? '[data-action="v13-test-retry"]' : 'h1'; render(); }
-        return true;
-      case 'v13-test-retry': ci = d.course; t = JSON.parse(JSON.stringify(testState(ci))); t.wrong = false; t.choice = null; setTest(ci, t); render(); return true;
-      case 'v13-test-restart': ci = d.course; setTest(ci, D.newTest()); render(); return true;
     }
     return false;
   }
@@ -788,6 +1119,7 @@
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-action]');
     if (!b || b.disabled) return;
+    if (handleV14(b.getAttribute('data-action'), b)) return;
     if (handleV13(b.getAttribute('data-action'), b)) return;
     var a = b.getAttribute('data-action'), lid = b.getAttribute('data-lesson'), id = b.getAttribute('data-id');
     var L = lid ? E.getLesson(lid) : null;
