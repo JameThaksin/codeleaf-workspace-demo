@@ -277,7 +277,7 @@ function serve() {
     assert(await page.locator('.fb16 .feedback').count() === 1, 'V1.6: the practice result is saved per profile and survives reload');
     const d = await demo(); assert(d.practiced[1] === true, 'practised flag saved');
     await page.locator('#guide summary').click(); await click('ซ่อนคำอธิบาย');
-    return 'ค่าการแสดงผลจำตามโปรไฟล์; ผลฝึกในหน้าเริ่มใหม่เมื่อรีโหลดตามต้นแบบ แต่สถานะ “ฝึกสำเร็จ” ถูกบันทึก';
+    return 'ค่าการแสดงผลจำตามโปรไฟล์; V1.6 เก็บผลฝึกของหน้าไว้หลังรีโหลด และสถานะ “ฝึกสำเร็จ” ถูกบันทึก';
   });
 
   /* ================= T07 ================= */
