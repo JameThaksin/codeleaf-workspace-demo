@@ -4,29 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CodeLeaf Workspace</title>
-  <meta name="description" content="CodeLeaf Adaptive Learning Workspace V1 — Local Demo">
+  <meta name="description" content="CodeLeaf Workspace Demo V1.3 — Local Demo">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/demo13.css">
 </head>
 <body>
   <a class="skip-link" href="#main">ข้ามไปเนื้อหาหลัก</a>
-  <header class="topbar">
-    <button class="menu-btn" id="menuBtn" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="เปิดเมนู">
-      <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
-    </button>
-    <a class="brand" href="#/home">CodeLeaf <span class="brand-sub">Workspace</span></a>
-    <span class="demo-badge" title="ข้อมูลเก็บเฉพาะในเบราว์เซอร์นี้ ใช้ชื่อสมมติเท่านั้น">Local Demo · ข้อมูลจำลอง</span>
+  <header class="site-header">
+    <nav class="site-nav" aria-label="เมนูหลัก">
+      <a class="brand" href="#/home" aria-label="CodeLeaf หน้าโปรไฟล์ทักษะ">
+        <svg width="33" height="34" viewBox="0 0 34 34" aria-hidden="true" focusable="false"><path fill="#00835a" d="M3 28V16Q3 3 18 3H32V15Q32 30 17 30H8L25 10Z"/></svg>
+        <span>Code<span class="leaf">Leaf</span></span>
+      </a>
+      <div id="mainNav" class="main-nav">
+        <a href="#/home">โปรไฟล์ทักษะ</a>
+        <a href="#/courses">บทเรียน</a>
+        <a href="#/quiz">ประเมินพื้นฐาน</a>
+      </div>
+      <div class="more">
+        <button type="button" id="avatarBtn" class="avatar" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu">J</button>
+        <div id="moreMenu" class="more-menu" hidden></div>
+      </div>
+    </nav>
   </header>
-  <div class="shell">
-    <nav class="sidebar" id="sidebar" aria-label="เมนูหลัก"></nav>
-    <div class="scrim" id="scrim" hidden></div>
-    <main id="main" class="main" tabindex="-1"></main>
-  </div>
+  <main id="main" class="page" tabindex="-1"></main>
   <script src="js/content.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/practice.js"></script>
   <script src="js/tutor.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/demo13.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

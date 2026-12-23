@@ -1,0 +1,169 @@
+/* CodeLeaf Workspace Demo V1.3 — layout and look from CodeLeaf_Workspace_UX_V1_3.html (design reference).
+   Loaded after app.css: retunes the shared tokens so the full lessons, Tutor and Playground match the new look. */
+:root {
+  --green-900: #092e28;
+  --green-800: #0a5a43;
+  --green-700: #007754;
+  --green-100: #e2f4ed;
+  --green-50: #eef8f3;
+  --grey-900: #122e28;
+  --grey-700: #4d635c;
+  --grey-500: #5f716b;
+  --grey-200: #dfe7e3;
+  --grey-100: #f4f7f6;
+  --focus: #1f6feb;
+  --font: "Leelawadee UI", Tahoma, Arial, sans-serif;
+}
+body { background: #f4f7f6; color: #122e28; font-size: 16px; line-height: 1.55; }
+
+/* ---------- header ---------- */
+.site-header { background: #fff; border-bottom: 1px solid #dae4df; position: relative; z-index: 20; }
+.site-nav, .page { width: min(1140px, 92%); margin: auto; }
+.site-nav { display: flex; align-items: center; height: 76px; gap: 28px; }
+.brand { display: flex; align-items: center; min-height: 44px; gap: 7px; font: bold 23px Arial, sans-serif; letter-spacing: -1px; color: #122e28; text-decoration: none; margin-right: 24px; white-space: nowrap; }
+.brand .leaf { color: #07865b; }
+.main-nav { display: flex; align-self: stretch; gap: 28px; }
+.main-nav a { display: flex; align-items: center; color: #57716a; text-decoration: none; font-weight: 600; font-size: 15px; padding: 7px 4px; border-bottom: 3px solid transparent; min-height: 44px; }
+.main-nav a:hover { color: #007852; }
+.main-nav a[aria-current="page"] { color: #007852; border-color: #008a5b; }
+.more { margin-left: auto; position: relative; }
+.avatar { background: #e2f4ed; border: 0; border-radius: 50%; width: 44px; height: 44px; display: grid; place-items: center; color: #14624c; font-weight: bold; font-size: 16px; cursor: pointer; padding: 0; }
+.avatar:hover { background: #cfeee1; }
+.more-menu { position: absolute; right: 0; top: calc(100% + 8px); background: #fff; border: 1px solid #dfe7e3; border-radius: 14px; box-shadow: 0 10px 30px rgba(9, 46, 40, .14); padding: 8px; width: min(300px, 86vw); z-index: 40; }
+.more-menu a { display: block; padding: 10px 12px; min-height: 44px; border-radius: 9px; color: #122e28; text-decoration: none; }
+.more-menu a:hover { background: #eef8f3; }
+.more-menu small { display: block; color: #5f716b; font-size: 13px; }
+.menu-who { margin: 4px 12px 8px; font-size: 14px; color: #4d635c; }
+
+/* ---------- page ---------- */
+.page { padding: 30px 0 60px; }
+.page:focus { outline: none; }
+.demo-foot { margin: 28px 0 0; color: #5f716b; font-size: 14px; }
+
+/* ---------- Demo V1.3 components (scoped) ---------- */
+.v13 h1, .v13 h2, .v13 h3, .v13 p { margin: 0; }
+.v13 h1 { font-size: clamp(26px, 3vw, 34px); letter-spacing: -.7px; line-height: 1.3; }
+.v13 h2 { font-size: 21px; }
+.v13 small, .v13 .sub { font-size: 14px; color: #597069; }
+.v13 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.v13 .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.v13 button, .v13 .btn-link {
+  font: inherit; font-weight: 600; font-size: 15px; padding: 11px 18px; border: 1px solid #cddcd6; color: #164f40; background: #fff;
+  border-radius: 10px; cursor: pointer; transition: .16s; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; text-align: center;
+}
+.v13 button:hover, .v13 .btn-link:hover { background: #edf8f3; border-color: #429574; }
+.v13 button:active, .v13 .btn-link:active { transform: scale(.98); }
+.v13 button:disabled { opacity: .5; cursor: not-allowed; transform: none; background: #fff; border-color: #cddcd6; }
+.v13 .solid { background: #007754; color: #fff; border-color: transparent; }
+.v13 .solid:hover { background: #005941; border-color: transparent; }
+.v13 button.solid:disabled { background: #007754; }
+.v13 .text { background: none; border: none; color: #4d665f; padding: 7px 4px; }
+.v13 .text:hover { background: none; color: #007754; text-decoration: underline; }
+.v13 .back-btn { margin-bottom: 4px; }
+.v13 .full { width: 100%; margin-top: 18px; }
+
+.hero { background: linear-gradient(115deg, #092e28, #09533e); border-radius: 21px; color: #fff; padding: 30px 38px; margin: 20px 0 24px; position: relative; overflow: hidden; }
+.hero article { position: relative; max-width: 65%; }
+.v13 .hero p { color: #d0e7de; margin: 6px 0 22px; }
+.v13 .hero h2 { font-size: 30px; margin-top: 8px; }
+.v13 .hero small { color: #a8ebcb; }
+.v13 .hero .solid { background: #aff391; color: #0b3929; border: none; }
+.v13 .hero .solid:hover { background: #ccffba; }
+.v13 .hero .outline { background: transparent; border: 1px solid #83b4a4; color: #fff; }
+.v13 .hero .outline:hover { background: #ffffff22; }
+.v13 .hero a:focus-visible { outline-color: #aff391; }
+.art { position: absolute; right: 2%; top: 0; height: 100%; width: 36%; }
+
+.v13 .grid { display: grid; grid-template-columns: 1.65fr 1fr; gap: 22px; }
+.v13 .panel { background: #fff; border: 1px solid #dfe7e3; border-radius: 19px; padding: 26px; box-shadow: 0 3px 8px #0e382305; min-width: 0; }
+.v13 .line { border-top: 1px solid #e9efec; padding: 17px 0; display: grid; grid-template-columns: 1.4fr 1fr 118px; gap: 16px; align-items: center; }
+.v13 .line b { font-size: 15px; }
+.bars { display: flex; gap: 5px; }
+.bars i { height: 11px; border-radius: 3px; background: #e6edea; flex: 1; }
+.bars .on { background: #0a966a; }
+.v13 .level { text-align: right; color: #05734f; font-size: 14px; font-weight: bold; }
+.v13 .level.muted { color: #5f716b; font-weight: 600; }
+.v13 .tag { background: #e6f6ee; border-radius: 7px; color: #036546; font-size: 14px; padding: 4px 10px; display: inline-block; white-space: nowrap; }
+.v13 .tag.sample { background: #e6f6ee; color: #036546; }
+.v13 .note { font-size: 14px; color: #4d635c; background: #f4f7f6; border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; }
+.v13 .course { display: flex; gap: 14px; align-items: center; text-align: left; width: 100%; padding: 17px 0; border: 0; border-bottom: 1px solid #e3ebe7; border-radius: 0; justify-content: flex-start; font-weight: 600; }
+.v13 .course:hover { background: #f6fbf8; }
+.v13 .course small { display: block; font-weight: 400; margin-top: 4px; }
+.v13 .tile { display: grid; place-items: center; width: 46px; height: 46px; background: #e2f6ec; color: #007654; border-radius: 12px; flex: none; }
+.v13 .course:last-of-type .tile { background: #e9effe; color: #405fbc; }
+.v13 .course.selected { color: #007754; }
+.v13 .tick { margin-left: auto; }
+.v13 summary { cursor: pointer; color: #14654f; font-size: 14px; min-height: 32px; display: list-item; }
+.v13 details p, .v13 .space { margin-top: 12px; }
+.v13 .track { background: #e2eae7; height: 7px; border-radius: 10px; margin: 14px 0; overflow: hidden; }
+.v13 .track div { height: 100%; background: #069364; }
+.v13 .more-link { margin-top: 18px; font-size: 15px; }
+.v13 .more-link a, .v13 a { color: #08624a; }
+
+/* focus pages: question, practice, test (max 780px, centred) */
+.focus { max-width: 780px; margin: auto; }
+.focus .panel { padding: clamp(18px, 4vw, 40px); margin-top: 12px; }
+.v13.focus h1 { font-size: 26px; margin: 14px 0; }
+.v13.focus h2 { margin-top: 19px; font-size: 19px; }
+.v13 .option { display: flex; justify-content: flex-start; width: 100%; text-align: left; margin: 10px 0; padding: 16px; font-weight: 500; font-size: 17px; }
+.v13 .option.chosen { border: 2px solid #008158; background: #eaf8f1; color: #00553c; padding: 15px; }
+.v13 .feedback { background: #e8f6ee; padding: 16px; border: 0; border-radius: 12px; margin: 16px 0; color: #0f4a3a; }
+.v13 .feedback.wrong { background: #fff2df; color: #784111; }
+.v13 .feedback.hint { background: #f1f8f5; }
+.v13 .stack { display: flex; flex-direction: column-reverse; align-items: center; min-height: 156px; background: #f2f8f5; border-radius: 12px; padding: 12px; gap: 5px; margin: 15px 0; }
+.v13 .plate { background: #c4ebd6; border: 1px solid #59a681; width: 64%; border-radius: 8px; padding: 6px; text-align: center; font-weight: 400; }
+.v13 .plate.top { background: #076b52; color: #fff; border-color: #59a681; }
+.v13 .empty-pile { margin: auto; color: #5f716b; }
+.v13.focus .actions { margin-top: 20px; }
+.v13 .concept { border-left: 4px solid #168162; padding: 12px 16px; background: #f1f8f5; border-radius: 0 12px 12px 0; margin: 6px 0 14px; }
+.v13 .concept p + p { margin-top: 6px; }
+.v13.focus details { margin-top: 12px; }
+.v13 .table-wrap { overflow-x: auto; }
+.v13.focus table { width: 100%; border-collapse: collapse; margin: 16px 0; text-align: left; }
+.v13.focus td, .v13.focus th { padding: 8px 14px; border-bottom: 1px solid #dae6de; }
+.v13.focus th { background: #e9f5ef; }
+.v13 .live { color: #12614c; margin-top: 12px; }
+#guideSwitch { font-size: 15px; background: #eef8f3; color: #07604a; border-color: #c3ded2; padding: 8px 14px; }
+#guideSwitch:hover { background: #dbf1e6; }
+#guideSwitch span { font-size: 18px; }
+#guide:not([hidden]) { margin-bottom: 18px; }
+
+.v13 .panel, .hero { animation: appear .24s ease-out; }
+.v13.focus .panel { animation: none; }
+@keyframes appear { from { opacity: .65; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+@media (max-width: 900px) {
+  .v13 .grid { grid-template-columns: minmax(0, 1fr); }
+  .site-nav, .main-nav { gap: 14px; }
+  .brand { margin-right: 0; }
+  .hero { padding: 24px; }
+  .hero article { max-width: 75%; }
+  .art { right: -3%; width: 30%; }
+}
+@media (max-width: 640px) {
+  .site-nav { height: auto; flex-wrap: wrap; gap: 0; justify-content: space-between; padding-top: 12px; }
+  .brand { order: -2; }
+  .more { order: -1; }
+  .main-nav { width: 100%; justify-content: space-between; gap: 4px; }
+  .main-nav a { height: 48px; font-size: 14px; }
+  .page { padding: 18px 0; }
+  .hero { padding: 20px; margin: 12px 0; }
+  .hero article { max-width: none; }
+  .v13 .hero h2 { font-size: 23px; max-width: 74%; }
+  .art { height: 100px; width: 29%; right: 0; }
+  .v13 .hero p { font-size: 15px; margin-top: 16px; }
+  .v13 .hero .actions .btn-link { flex: 1; padding: 10px 5px; font-size: 14px; }
+  .v13 .panel { padding: 18px; }
+  .v13 .line { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+  .v13 .bars { grid-row: 2; grid-column: 1 / -1; }
+  .v13 .row { flex-wrap: wrap; gap: 6px; }
+  .v13 .grid { gap: 12px; }
+  .v13.focus h1 { font-size: 22px; }
+  .v13 .actions { gap: 8px; }
+  .v13.focus button, .v13.focus .btn-link { padding: 11px; }
+  .v13 .option { font-size: 16px; }
+  .v13 h2 { font-size: 19px; }
+  .v13 .hero small { font-size: 13px; }
+  .v13.focus .lesson-title h1 { width: 100%; margin-bottom: 3px; }
+}

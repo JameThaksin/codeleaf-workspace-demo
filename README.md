@@ -1,4 +1,11 @@
-# CodeLeaf Workspace V1 — Local Demo (CL-WS-V1)
+# CodeLeaf Workspace — Demo V1.3 (CL-WS-DEMO-1.3)
+
+หน้าแรกเป็นโปรไฟล์ทักษะตามต้นแบบ V1.3 (กราฟ 5 ด้าน, ประเมินพื้นฐาน 5 ข้อ, บทฝึก Stack และฐานข้อมูล, ทดสอบเลื่อนระดับ)
+บทเรียนเต็มของ V1 (Tutor, Playground, งาน, บันทึก, ความก้าวหน้า, สลับโปรไฟล์) อยู่ในเมนูวงกลมมุมขวาบน
+
+## ประวัติ
+- V1.3 (CL-WS-DEMO-1.3): ปรับหน้าจอและปฏิสัมพันธ์ตาม `tests/fixtures/CodeLeaf_Workspace_UX_V1_3.html`
+- V1.0 (CL-WS-V1): Adaptive Learning Workspace MVP
 
 ต้นแบบ Adaptive Learning Workspace สำหรับผู้เรียนที่ยังไม่มีพื้นฐาน ทำงานในเบราว์เซอร์อย่างเดียว
 ไม่เชื่อมฐานข้อมูล ไม่เรียก AI ภายนอก และไม่แตะไฟล์ของ CodeLeaf เดิม
@@ -23,8 +30,8 @@
 
 | คำสั่ง | สิ่งที่ต้องมี | ทดสอบอะไร |
 |---|---|---|
-| `node --test tests/unit.test.js` | Node.js 18+ | engine, ตัวตรวจ playground, tutor, storage (21 tests) |
-| `node tests/e2e.js test-results/screenshots` | `npm i -D playwright` และ `npx playwright install chromium` (หรือกำหนด `CHROME_PATH`) | E2E 17 checks ทั้งสอง track + ภาพหน้าจอ |
+| `node --test tests/unit.test.js tests/demo13.test.js` | Node.js 18+ | engine V1 (21) + Demo V1.3 (11) |
+| `node tests/e2e.js test-results` | `npm i -D playwright` และ `npx playwright install chromium` (หรือกำหนด `CHROME_PATH`) | T01–T10 + R01, ภาพหน้าจอ และภาพเทียบต้นแบบใน `test-results/compare` |
 
 ## โครงสร้าง
 
@@ -36,6 +43,8 @@ js/engine.js        ตรรกะแบบ deterministic: diagnostic, skill pr
 js/practice.js      ตัวจำลอง Stack ทีละบรรทัด และตัวตรวจ parameterized query (ไม่มี eval/exec)
 js/tutor.js         Tutor แบบสคริปต์ (Demo Mode) และ adapter สำหรับ provider จริงในอนาคต
 js/storage.js       localStorage แยก namespace ต่อโปรไฟล์จำลอง
+js/demo13.js        Demo V1.3: กราฟทักษะ แบบประเมิน 5 ข้อ บทฝึก และทดสอบเลื่อนระดับ
+css/demo13.css      หน้าตาตามต้นแบบ V1.3
 js/app.js           UI ทั้งหมด
 tests/              unit test, e2e test, static server
 ```
